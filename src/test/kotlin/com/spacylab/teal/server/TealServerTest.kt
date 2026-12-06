@@ -771,6 +771,43 @@ class TealServerTest {
         assertTrue(at("textDocument/definition", uri, line = 0, character = text.indexOf("not")).isJsonNull)
     }
 
+    // --- module folders (tlconfig.lua include_dir) -------------------------------------
+
+    @Test
+    fun `module not found names the folders searched and include_dir`() {
+        start()
+        writeFile("scripts/shop/cart.tl", "return {}\n")
+        val (_, diagnostics) = openWorkspaceDocument("scripts/main.tl", "local cart = require(\"shop.cart\")\nreturn cart\n")
+
+        assertEquals(
+            listOf("module not found: 'shop.cart' (project folders searched: the root; add others to include_dir in tlconfig.lua)"),
+            diagnostics.map { it.get("message").asString },
+        )
+    }
+
+    @Test
+    fun `include_dir folders serve requires, require targets and quick-fix module names`() {
+        start { root ->
+            File(root, "tlconfig.lua").writeText("return { include_dir = { \"scripts\" } }\n")
+            File(root, "scripts/shop").mkdirs()
+            File(root, "scripts/shop/cart.tl").writeText("local record Cart\n  total: integer\nend\nreturn Cart\n")
+            File(root, "scripts/shop/player.tl").writeText(PLAYER_RECORD)
+        }
+        val text = "local Cart = require(\"shop.cart\")\nlocal function greet(p: Player): string\n  return p.name\nend\nreturn { Cart, greet }\n"
+        val (uri, diagnostics) = openWorkspaceDocument("scripts/main.tl", text)
+
+        val messages = diagnostics.map { it.get("message").asString }
+        assertTrue(messages.none { it.startsWith("module not found") }, "got: $messages")
+        assertLocation(
+            at("textDocument/definition", uri, line = 0, character = text.indexOf("shop")),
+            fileUri(File(projectRoot, "scripts/shop/cart.tl")), 0, 0,
+        )
+        assertEquals(
+            listOf("Add require(\"shop.player\")"),
+            codeActions(uri, unknownTypeDiagnostic(diagnostics)).map { it.get("title").asString },
+        )
+    }
+
     @Test
     fun `definition on a string that is not a require argument returns null`() {
         start()

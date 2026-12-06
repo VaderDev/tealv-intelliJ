@@ -228,7 +228,7 @@ function features.definition(workspace: Workspace, doc: Document, position: lsp.
    local at = lookup.token_at(check.tokens, y, x)
    local module = at and requires.module_at(check.tokens, at)
    if module then
-      local file = workspace.root and requires.resolve(workspace.root, module)
+      local file = requires.resolve(module)
       return file and workspace:location(file, 1, 1, doc)
    end
 
@@ -347,8 +347,8 @@ function features.code_action(workspace: Workspace, doc: Document, context: lsp.
       local name = type(diagnostic.message) == "string" and requires.unknown_type_name(diagnostic.message)
       if name then
          for _, file in ipairs(requires.find_global_declarations(workspace.root, name, doc.path)) do
-            local module = requires.module_name(workspace.root, file)
-            if not already[module] then
+            local module = requires.module_name(workspace.module_dirs, file)
+            if module and not already[module] then
                local statement = requires.statement(module)
                actions[#actions + 1] = {
                   title = "Add " .. statement,

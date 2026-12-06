@@ -62,7 +62,7 @@ local function publish(doc: Workspace.Document)
    rpc.notify("textDocument/publishDiagnostics", {
       uri = doc.uri,
       version = doc.version,
-      diagnostics = diagnostics.from_check(check, doc.path, workspace.config),
+      diagnostics = diagnostics.from_check(check, doc.path, workspace),
    })
 end
 

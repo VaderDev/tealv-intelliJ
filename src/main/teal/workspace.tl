@@ -68,6 +68,9 @@ local record Workspace
 
    root: string
    config: Config
+   -- Project folders searched for required modules, in tl's order: include_dir
+   -- entries, source_dir, the root. Empty without a root.
+   module_dirs: {string}
    rebuild_every: integer
    documents: {string:Document} -- by uri
    edits_since_rebuild: integer
@@ -91,15 +94,18 @@ local function load_config(root: string): Workspace.Config
    return cfg as Workspace.Config
 end
 
--- tl finds required modules through `tl.path`, a package.path-style template
--- list. Project directories come first; the interpreter's own package.path
--- stays last so declaration files from installed rocks are still found.
-local function module_path(root: string, cfg: Workspace.Config): string
+local function module_dirs(root: string, cfg: Workspace.Config): {string}
    local dirs: {string} = {}
    for _, dir in ipairs(cfg.include_dir or {}) do dirs[#dirs + 1] = join(root, dir) end
    if cfg.source_dir then dirs[#dirs + 1] = join(root, cfg.source_dir) end
    dirs[#dirs + 1] = root
+   return dirs
+end
 
+-- tl finds required modules through `tl.path`, a package.path-style template
+-- list. The interpreter's own package.path stays last so declaration files
+-- from installed rocks are still found.
+local function module_path(dirs: {string}): string
    local entries: {string} = {}
    for _, dir in ipairs(dirs) do
       entries[#entries + 1] = dir .. SEP .. "?.lua"
@@ -113,10 +119,11 @@ function Workspace.new(root: string, opts?: Workspace.Options): Workspace
    local self = setmetatable({} as Workspace, Workspace_mt)
    self.root = root
    self.config = root and load_config(root) or {}
+   self.module_dirs = root and module_dirs(root, self.config) or {}
    self.rebuild_every = opts and opts.rebuild_every or 100
    self.documents = {}
    self.edits_since_rebuild = 0
-   if root then tl.path = module_path(root, self.config) end
+   if root then tl.path = module_path(self.module_dirs) end
    self:rebuild_env()
    return self
 end

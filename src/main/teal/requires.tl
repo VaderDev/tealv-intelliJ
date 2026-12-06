@@ -1,7 +1,7 @@
 -- Text-level logic for requires: the missing-require quick fix (an
 -- `unknown type X` diagnostic -> add a bare require of each workspace module
--- declaring a global X) and require targets (a require's module name -> its
--- workspace file). Line scans, not parsing, as in tickets 04 and 05.
+-- declaring a global X) and require targets (a require's module name -> the
+-- file tl resolves it to). Line scans, not parsing, as in tickets 04 and 05.
 
 local tl = require("tl")
 
@@ -112,11 +112,18 @@ function requires.find_global_declarations(root: string, name: string, exclude_p
    return found
 end
 
--- `<root>/src/entities/player.tl` -> `src.entities.player`.
-function requires.module_name(root: string, path: string): string
-   local rel = path:sub(#root + 2)
-   rel = rel:gsub("%.d%.tl$", ""):gsub("%.tl$", "")
-   return (rel:gsub("[/\\]", "."))
+-- The name that requires path from the first of dirs containing it, nil if
+-- none does: dirs {"<root>/scripts", "<root>"}, `<root>/scripts/shop/cart.tl`
+-- -> `shop.cart`.
+function requires.module_name(dirs: {string}, path: string): string
+   for _, dir in ipairs(dirs) do
+      local prefix = dir .. SEP
+      if path:sub(1, #prefix) == prefix then
+         local rel = path:sub(#prefix + 1):gsub("%.d%.tl$", ""):gsub("%.tl$", "")
+         return (rel:gsub("[/\\]", "."))
+      end
+   end
+   return nil
 end
 
 -- The module name of a require's string token, or nil if tokens[i] is not the
@@ -130,18 +137,13 @@ function requires.module_at(tokens: {tl.Token}, i: integer): string
    return tk.tk:match("^[\"'](.*)[\"']$")
 end
 
--- The workspace file a module name resolves to: the first existing of
--- <path>.tl, <path>.d.tl, <path>/init.tl, <path>.lua under root.
-function requires.resolve(root: string, module: string): string
-   local base = root .. SEP .. module:gsub("%.", SEP)
-   for _, suffix in ipairs({ ".tl", ".d.tl", SEP .. "init.tl", ".lua" }) do
-      local f = io.open(base .. suffix, "r")
-      if f then
-         f:close()
-         return base .. suffix
-      end
-   end
-   return nil
+-- The file tl checks a require of module against, found through tl.path, so
+-- also a rock's file; nil if there is none.
+function requires.resolve(module: string): string
+   local file, fd = tl.search_module(module, true)
+   if fd then fd:close() end
+   -- tl joins the module part with "/" whatever the platform.
+   return file and paths.native(file)
 end
 
 return requires

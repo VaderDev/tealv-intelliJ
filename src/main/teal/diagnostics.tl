@@ -9,13 +9,14 @@
 local tl = require("tl")
 local json = require("json")
 local lsp = require("lsp")
+local paths = require("paths")
 
 local type Workspace = require("workspace")
 
 local record diagnostics
 end
 
-local function diagnostic(tokens: {tl.Token}, err: tl.Error, severity: lsp.DiagnosticSeverity): lsp.Diagnostic
+local function diagnostic(tokens: {tl.Token}, err: tl.Error, severity: lsp.DiagnosticSeverity, message?: string): lsp.Diagnostic
    local token = tokens and tl.get_token_at(tokens, err.y, err.x)
    -- "$EOF$" is tl's end-of-input marker, not text in the file.
    local length = (token and token ~= "$EOF$") and #token or 0
@@ -26,7 +27,7 @@ local function diagnostic(tokens: {tl.Token}, err: tl.Error, severity: lsp.Diagn
       },
       severity = lsp.severity[severity],
       source = "tl",
-      message = err.msg,
+      message = message or err.msg,
    }
 end
 
@@ -36,7 +37,22 @@ local function set_of(list: {string}): {string:boolean}
    return s
 end
 
-function diagnostics.from_check(check: Workspace.Check, path: string, config: Workspace.Config): {lsp.Diagnostic}
+-- tl's "module not found: 'x'" says neither where it looked nor that
+-- tlconfig.lua decides it; a host app's own package.path (scripts/ in a CMake
+-- project) is invisible to tl.
+local function with_search_hint(message: string, workspace: Workspace): string
+   if #workspace.module_dirs == 0 or not message:match("^module not found: '") then return message end
+   local names: {string} = {}
+   for _, dir in ipairs(workspace.module_dirs) do
+      local under_root = dir:sub(1, #workspace.root + 1) == workspace.root .. paths.SEP
+      names[#names + 1] = dir == workspace.root and "the root" or under_root and dir:sub(#workspace.root + 2) or dir
+   end
+   return message .. " (project folders searched: " .. table.concat(names, ", ")
+      .. "; add others to include_dir in tlconfig.lua)"
+end
+
+function diagnostics.from_check(check: Workspace.Check, path: string, workspace: Workspace): {lsp.Diagnostic}
+   local config = workspace.config
    local out: {lsp.Diagnostic} = json.array()
 
    if #check.lex_errors > 0 then
@@ -64,7 +80,7 @@ function diagnostics.from_check(check: Workspace.Check, path: string, config: Wo
    end
    for _, err in ipairs(result.type_errors or {}) do
       if err.filename == path then
-         out[#out + 1] = diagnostic(check.tokens, err, "error")
+         out[#out + 1] = diagnostic(check.tokens, err, "error", with_search_hint(err.msg, workspace))
       end
    end
    return out

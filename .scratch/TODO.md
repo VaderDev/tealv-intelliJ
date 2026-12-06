@@ -2,7 +2,7 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-06 (CLion zip built).
+Last updated: 2026-12-06 (module folders).
 
 ## Next step
 
@@ -19,6 +19,12 @@ or the `build\distributions` zip of a Windows `./gradlew buildPlugin`; restart C
 3. A bad interpreter path: a short notification with "Open Teal settings".
 4. Find Usages and Go to Implementation across files (the `dir /s /b` workspace scan; the tests pass
    on Windows now, but the real IDE hasn't been tried).
+
+CLion result 2026-12-06: most things work. Requires said "module not found" in the CMake sample
+(`teal/scripts/`, no `tlconfig.lua`): decided tlconfig `include_dir` over an IDE setting. Done (uncommitted
+in the sample, committed here): `teal/tlconfig.lua` with `include_dir = { "scripts" }`; the error now
+names the folders searched and `include_dir`; Ctrl+click on a require and the quick fix's module names
+follow `include_dir`/`source_dir` too. Re-checked in CLion: works.
 
 Then merge `windows-lua-only` into `main` (fast-forward) once the user is happy with it.
 
@@ -71,3 +77,6 @@ Committed on branch `windows-lua-only` (2026-12-06), all tests green on Linux an
 - Research: breakpoints in `.tl` files (`.scratch/debugging/`).- Plugin renamed to "Teal V" (`plugin.xml` only; the id stays `com.spacylab.teal`, so it replaces an
   installed Teal). Language-facing labels (settings page, LSP server, notifications) stay "Teal".
 - Container builds skip the settings-search index via `tealSearchableOptions=false`.
+- Module folders: `Workspace.module_dirs` (include_dir, source_dir, root) feeds tl.path, the quick fix's
+  module names and the not-found hint; require targets use `tl.search_module` (ticket 05's root-only,
+  `.tl`-first rules superseded: `.d.tl` first like tl, rocks via package.path resolve too).

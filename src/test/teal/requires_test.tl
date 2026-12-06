@@ -33,7 +33,7 @@ end
 
 local function modules(paths: {string}): string
    local out: {string} = {}
-   for k, p in ipairs(paths) do out[k] = requires.module_name(root, p) end
+   for k, p in ipairs(paths) do out[k] = requires.module_name({ root }, p) end
    return table.concat(out, ",")
 end
 
@@ -55,7 +55,11 @@ eq("finds globals of any kind, skipping locals, hidden dirs, comments, longer na
    modules(requires.find_global_declarations(root, "Player", current)))
 
 -- module_name
-eq("drops the whole .d.tl suffix", "types.love", requires.module_name(root, write("types/love.d.tl", "")))
+eq("drops the whole .d.tl suffix", "types.love", requires.module_name({ root }, write("types/love.d.tl", "")))
+local scripts_dirs = { root .. SEP .. "scripts", root }
+eq("relative to the first dir containing the file", "shop.cart",
+   requires.module_name(scripts_dirs, write("scripts/shop/cart.tl", "")))
+eq("nil outside every dir", nil, requires.module_name({ root .. SEP .. "scripts" }, write("other/x.tl", "")))
 
 -- required_modules
 local required = requires.required_modules([[
@@ -97,14 +101,15 @@ eq("the no-parens form", "a.b", module_at([[require "a.b"]], 10))
 eq("single quotes", "a.b", module_at([[require('a.b')]], 10))
 eq("not a string passed to anything else", nil, module_at([[print("src.engine.run")]], 10))
 
--- resolve: .tl, .d.tl, /init.tl, .lua, in that order
+-- resolve: tl's own search, through tl.path
+require("tl").path = root .. SEP .. "?.lua;" .. root .. SEP .. "?" .. SEP .. "init.lua"
 write("vendor/json.lua", "")
-eq("falls back to a lua file", root .. SEP .. "vendor" .. SEP .. "json.lua", requires.resolve(root, "vendor.json"))
+eq("falls back to a lua file", root .. SEP .. "vendor" .. SEP .. "json.lua", requires.resolve("vendor.json"))
 write("a/b/init.tl", "")
 write("a/b.lua", "")
-eq("init.tl before .lua", root .. SEP .. "a" .. SEP .. "b" .. SEP .. "init.tl", requires.resolve(root, "a.b"))
-write("a/b.d.tl", "")
-eq(".d.tl before init.tl", root .. SEP .. "a" .. SEP .. "b.d.tl", requires.resolve(root, "a.b"))
+eq("init.tl before .lua", root .. SEP .. "a" .. SEP .. "b" .. SEP .. "init.tl", requires.resolve("a.b"))
 write("a/b.tl", "")
-eq(".tl first", root .. SEP .. "a" .. SEP .. "b.tl", requires.resolve(root, "a.b"))
-eq("nothing outside the workspace", nil, requires.resolve(root, "string"))
+eq(".tl before init.tl", root .. SEP .. "a" .. SEP .. "b.tl", requires.resolve("a.b"))
+write("a/b.d.tl", "")
+eq(".d.tl first, as tl checks against it", root .. SEP .. "a" .. SEP .. "b.d.tl", requires.resolve("a.b"))
+eq("nil when nothing matches", nil, requires.resolve("not.here"))
