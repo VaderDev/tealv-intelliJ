@@ -83,3 +83,14 @@ _Avoid_: "implementation" (that's the method body), "prototype".
 **method body**
 The code that gives a function-typed field its behavior, written outside the record: `function Session:replyStrokes(...)`, `function Session.new(...)`, or an assignment like `love.mousepressed = function(...) end`. Usually one per field, though a field can be given several (`love.mousepressed = function` assigned in two places); Go to Implementation leads to them, and Find Usages lists them alongside the calls.
 _Avoid_: "implementation" alone (clashes with IntelliJ's Go to Implementation and Gradle's `implementation`), "definition" (that's the field declaration).
+
+**host application**
+A program that embeds Lua and runs Teal in it, e.g. a C++ app with its own module loader that compiles `.tl` files with the `tl` library at load time. Debugging attaches to it: the host links [emmy_core](#emmy_core), listens on a TCP port (9966 by convention) and waits for the debugger.
+_Avoid_: "game" or "engine" (one kind of host), "debuggee" (also covers plain `lua` programs, not supported yet).
+
+**emmy_core**
+The EmmyLua debugger backend ([EmmyLuaDebugger](https://github.com/EmmyLua/EmmyLuaDebugger)), a native library that lives inside the program being debugged. It matches breakpoints to chunk names by path suffix, so a chunk named after its `.tl` file is debugged as that file. The companion plugin neither ships nor loads it; the [host application](#host-application) does.
+
+**debug adapter**
+The process between LSP4IJ's DAP client and [emmy_core](#emmy_core): [emmylua_dap](https://github.com/EmmyLuaLs/emmylua_dap), downloaded by the companion plugin on first use at a pinned version. A **Teal** run configuration starts it and points it at the host's address and port.
+_Avoid_: "debugger" alone (could be emmy_core, the adapter or the IDE's UI).

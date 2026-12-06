@@ -30,6 +30,7 @@
         <textmate.bundleProvider implementation="com.vaderdev.teal.TealTextMateBundleProvider"/>
         <fileIconProvider implementation="com.vaderdev.teal.TealFileIconProvider"/>
         <colorSettingsPage implementation="com.vaderdev.teal.TealColorSettingsPage"/>
+        <configurationType implementation="com.vaderdev.teal.debug.TealDebugConfigurationType"/>
         <!-- Dark and Light inherit these through their parent schemes. -->
         <additionalTextAttributes scheme="Default" file="colorSchemes/TealDefault.xml"/>
         <additionalTextAttributes scheme="Darcula" file="colorSchemes/TealDarcula.xml"/>
@@ -52,5 +53,15 @@
         <fileNamePatternMapping patterns="*.tl" serverId="tealLanguageServer" languageId="teal"/>
         <semanticTokensColorsProvider serverId="tealLanguageServer"
                                       class="com.vaderdev.teal.TealSemanticTokensColorsProvider"/>
+        <!-- .tl and .lua go through the factory's isDebuggableFile: a fileNamePatternMapping for an id that is
+             no language server makes LSP4IJ log a warning. -->
+        <debugAdapterServer id="tealDebugAdapter"
+                            name="Teal"
+                            factoryClass="com.vaderdev.teal.debug.TealDebugAdapterFactory">
+            <description><![CDATA[
+            emmylua_dap, downloaded on first use, attached to a host application that runs Teal and Lua under
+            emmy_core. Debug it with a Teal run configuration.
+            ]]></description>
+        </debugAdapterServer>
     </extensions>
 </idea-plugin>

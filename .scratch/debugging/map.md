@@ -1,5 +1,5 @@
 Label: wayfinder:map
-Status: charting
+Status: building (attach mode works in CLion, 2026-12-06)
 
 ## Destination
 
@@ -14,7 +14,8 @@ companion plugin.
 - Symptom (user report): the gutter accepts breakpoints in `.lua`, refuses them in `.tl`; IntelliJ or CLion with a Lua
   debugger plugin (EmmyLua, EmmyLua2 or Luanalysis).
 - `.tl` has no `FileType`/`Language` of its own here: TextMate bundle plus LSP4IJ `fileNamePatternMapping`.
-- No IDE, `lua` or `tl` in the agent sandbox: claims so far come from reading source, not running it.
+- The sandbox now has `lua` (5.1 to 5.5, LuaJIT) and the vendored `tl`, so the `tl` side is run, not just read. It
+  still has no IDE, and it refuses to load downloaded native code (emmy_core, emmylua_dap): those parts stay read.
 
 ## Decisions so far
 
@@ -26,12 +27,42 @@ companion plugin.
   and with `".tl"` in `ext`. Probe it as a plain run configuration first, then maybe ship it as a `debugAdapterServer`
   registration.
 
+- [Runtime probe](prototypes/runtime-probe/README.md) (2026-12-06, run): no line drift between `tl.loader()` output
+  and the `.tl` source over 31.6k identifiers (`tl.tl` plus the server); chunks are named `@./src/game/util.tl`.
+  Read in source: emmylua_dap rewrites `localhost` to `[::1]`, so use `127.0.0.1` on both sides; compiled chunks
+  (`build/...lua`) open the `.lua` in frames unless `emmy.fixPath` remaps them.
+
+- [Spec](spec.md) (2026-12-06, user's choice): attach mode for embedding hosts first. The user's code runs in a C++
+  host (reference: the `teal` repo, `hello --debug`) that links emmy_core 1.9.2, compiles `.tl` with the `tl` library
+  at load time (chunks named after the `.tl` path) and listens on `127.0.0.1:9966`; VS Code already debugs it. The
+  plugin registers `tealDebugAdapter` (claims `.tl` and `.lua`) and a "Teal" run configuration (host, port, source
+  root), and fetches emmylua_dap 0.5.0 on first Debug (pinned, SHA-256, IDE system folder). A Lua plugin's native
+  `.lua` breakpoints are forwarded by LSP4IJ 0.30.2+. ADR 0001 fifth amendment. The hand-made
+  [CLion probe](issues/02-probe-dap-breakpoints-in-clion.md) stays optional.
+- Teal-only debugging (plain `lua` + `tl.loader()`, the plugin providing emmy_core and a launcher) is deferred, next
+  after attach mode. Worked out before the user's clarification: launcher in Teal shipped with the server scripts,
+  emmy_core picked by the interpreter binary's architecture, one composite `ProcessHandler` (adapter stdout = DAP
+  pipe), ready line before the adapter connects. emmy_core 1.9.2 pins: win32-x64.zip `c7e70b20...`, win32-x86.zip
+  `74267fcc...`, darwin-arm64.zip `d025c40a...`, darwin-x64.zip `34e70fc6...`, linux-x64.zip `275efd6a...`; its repo has
+  no license file, so fetch, don't bundle. Pure-Lua debugger kept as a possible later addition.
+
 ## Not yet specified
 
-- The probe itself: does a DAP run configuration (EmmyLua template, `*.tl` mapping, `"ext": [".tl", ".lua"]`) stop
-  on a `.tl` breakpoint, under `tl.loader()` and with compiled output?
-- If it does: ship a `debugAdapterServer` from the companion plugin, or document the setup only? Either way, an ADR
-  0001 amendment line for the new scope.
+- Compiled output (`tl gen` / `cyan build` + plain `lua`): needs `emmy.fixPath` or running from the build folder;
+  untested.
+- Teal-only debugging, see above: needs its own spec when its turn comes.
+- Hosts that `tcpConnect` to the IDE instead of listening (`ideConnectDebugger: false`).
+- **Lua support without a Lua plugin** (user, 2026-12-06: "could this plugin just work for lua too? Do we even need
+  another lua plugin?"). Debugging `.lua` already needs none. Editing does: without EmmyLua2, `.lua` loses parsing
+  (ticket 04, item 9). Options, not decided:
+  - A. Leave `.lua` editing to a Lua plugin (EmmyLua2, itself LSP4IJ + emmylua_ls). No work; breakpoints already
+    reach a Teal session through LSP4IJ 0.30.2+ forwarding.
+  - B. Fetch emmylua_ls (EmmyLuaLs, same org and release shape as emmylua_dap) with `ToolCache` and register it for
+    `*.lua` through LSP4IJ, plus a Lua TextMate grammar. Full plain-Lua intelligence; clashes with EmmyLua2 when both
+    are installed (two servers, two file types), so it needs an off switch or detection.
+  - C. The Teal server checks `.lua` too (tl's lax mode). Knows the `.d.tl` declarations beside a `.lua` module,
+    weak for plain Lua (no annotations, many `unknown`s).
+  Leaning A now, B as a feature of its own; C only if `.d.tl`-aware Lua turns out to matter for the host's code.
 
 ## Out of scope
 

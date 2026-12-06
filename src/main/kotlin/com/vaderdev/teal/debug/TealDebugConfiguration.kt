@@ -1,0 +1,97 @@
+package com.vaderdev.teal.debug
+
+import com.intellij.execution.configurations.ConfigurationFactory
+import com.intellij.execution.configurations.ConfigurationTypeBase
+import com.intellij.execution.configurations.RunConfiguration
+import com.intellij.execution.configurations.RuntimeConfigurationError
+import com.intellij.openapi.components.BaseState
+import com.intellij.openapi.options.SettingsEditor
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.NotNullLazyValue
+import com.redhat.devtools.lsp4ij.dap.DebugAdapterManager
+import com.redhat.devtools.lsp4ij.dap.configurations.DAPRunConfigurationBase
+import com.redhat.devtools.lsp4ij.dap.configurations.DAPRunConfigurationOptionsBase
+import com.redhat.devtools.lsp4ij.dap.definitions.DebugAdapterServerDefinition
+import com.vaderdev.teal.TealIcons
+import java.nio.file.Path
+import kotlin.io.path.isDirectory
+
+/** Where a session connects: the host application's emmy_core, and the folder its relative chunk names start from. */
+data class HostEndpoint(
+    val host: String = DEFAULT_HOST,
+    val port: Int = DEFAULT_PORT,
+    /** Null leaves emmylua_dap to its own working directory. */
+    val sourceRoot: String? = null,
+) {
+    companion object {
+        /**
+         * An address, never "localhost": emmylua_dap turns that into [::1], while a host's
+         * tcpListen("localhost") may bind 127.0.0.1.
+         */
+        const val DEFAULT_HOST = "127.0.0.1"
+
+        /** emmy_core's usual port, the EmmyLua plugins' default. */
+        const val DEFAULT_PORT = 9966
+    }
+}
+
+/** Run | Edit Configurations | Teal: attaches to a host application that runs Teal and Lua under emmy_core. */
+class TealDebugConfigurationType : ConfigurationTypeBase(
+    ID,
+    "Teal",
+    "Debug .tl and .lua files in a running host application that waits for a debugger in emmy_core",
+    NotNullLazyValue.lazy { TealIcons.FILE },
+) {
+    init {
+        addFactory(Factory(this))
+    }
+
+    private class Factory(type: TealDebugConfigurationType) : ConfigurationFactory(type) {
+        override fun getId(): String = ID
+
+        override fun createTemplateConfiguration(project: Project): RunConfiguration =
+            TealDebugConfiguration(project, this, "Teal").apply { options.sourceRoot = project.basePath }
+
+        override fun getOptionsClass(): Class<out BaseState> = TealDebugOptions::class.java
+
+        override fun isEditableInDumbMode(): Boolean = true
+    }
+
+    companion object {
+        const val ID = "TealDebug"
+    }
+}
+
+class TealDebugOptions : DAPRunConfigurationOptionsBase() {
+    var host by string(HostEndpoint.DEFAULT_HOST)
+    var port by property(HostEndpoint.DEFAULT_PORT)
+    var sourceRoot by string()
+
+    fun endpoint(): HostEndpoint = HostEndpoint(
+        host = host?.trim()?.ifEmpty { null } ?: HostEndpoint.DEFAULT_HOST,
+        port = port,
+        sourceRoot = sourceRoot?.trim()?.ifEmpty { null },
+    )
+}
+
+class TealDebugConfiguration(project: Project, factory: ConfigurationFactory, name: String) :
+    DAPRunConfigurationBase<TealDebugOptions>(project, factory, name) {
+
+    public override fun getOptions(): TealDebugOptions = super.getOptions() as TealDebugOptions
+
+    override fun getDebugAdapterServer(): DebugAdapterServerDefinition? =
+        DebugAdapterManager.getInstance().getDebugAdapterServerById(TealDebugAdapterFactory.SERVER_ID)
+
+    override fun getConfigurationEditor(): SettingsEditor<out RunConfiguration> = TealDebugSettingsEditor()
+
+    override fun checkConfiguration() {
+        val endpoint = options.endpoint()
+        if (endpoint.port !in 1..MAX_PORT) throw RuntimeConfigurationError("Port must be between 1 and $MAX_PORT")
+        val root = endpoint.sourceRoot
+        if (root != null && !Path.of(root).isDirectory()) throw RuntimeConfigurationError("Source root $root is not a folder")
+    }
+
+    private companion object {
+        const val MAX_PORT = 65535
+    }
+}

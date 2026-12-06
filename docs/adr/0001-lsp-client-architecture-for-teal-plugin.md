@@ -47,3 +47,16 @@ What changes and what doesn't:
 - **An IntelliJ-native annotator or custom color settings page.** Rejected: it's IntelliJ-native language code, which this ADR rules out, and standard keys already make `.tl` follow the user's scheme like Lua does.
 
 **Consequences**: the vendored `vscode-teal` grammar is now edited in place (changes listed next to its license) and diverges from upstream. The server gains one more handler built on the type report, with the same `tl` API-stability caveat as the third amendment. See [.scratch/highlighting/spec.md](../../.scratch/highlighting/spec.md).
+
+**Fifth amendment: debugging through LSP4IJ's DAP client, attached to the host application.** Teal code often runs inside a host application that embeds Lua and links emmy_core, the EmmyLua debugger backend, which waits for an IDE on a TCP port. Breakpoints in `.tl` files need a debugger that accepts them; the Lua plugins' breakpoint types take only their own Lua file type, and the platform hands breakpoints to a debug process by exact type class (see [the research](../../.scratch/debugging/issues/01-breakpoints-in-tl-files.md)). LSP4IJ, already the client for the Teal server, also has a DAP client whose breakpoints accept any file the debug adapter claims. The companion plugin registers a debug adapter there, emmylua_dap, claiming `.tl` and `.lua` files, and a "Teal" run configuration that connects it to the host's emmy_core. All debugger UI is LSP4IJ's stock UI, the same shape this ADR chose for language intelligence, and nothing depends on an EmmyLua plugin.
+
+New scope this brings: a run configuration type of the plugin's own, and a third-party native tool (emmylua_dap) that the plugin downloads the first time someone debugs, at a pinned version checked by SHA-256, into the IDE's system folder. Fetched rather than bundled, to keep the plugin small. emmy_core is the host's: the plugin neither ships nor loads it. The Teal server's no-native-modules rule is untouched.
+
+**Considered options**:
+- **A Teal debug process of our own (`XDebugProcess`)**: weeks of IntelliJ-native code that LSP4IJ provides. Rejected.
+- **A breakpoint type delegating to EmmyLua's debug process**: depends on another plugin's internals across three forks. Rejected.
+- **Bundling emmylua_dap**: no download, but six platform binaries in every install. Rejected.
+- **Launching plain `lua` programs with an emmy_core the plugin provides**: covers programs without a host, but emmy_core has no license file upstream and must match the interpreter. Deferred, next after attach mode.
+- **A pure-Lua debugger in Teal (no native code)**: nothing to download, but no pause or breakpoint change while the program runs, slow line hooks, and no embedding hosts. Kept as a possible later addition.
+
+**Consequences**: the plugin follows LSP4IJ's DAP API, which is marked experimental, and emmylua_dap's releases (a version bump is a code change with new hashes). Debugging needs network access once, or the file placed by hand. The host must speak the emmy protocol emmylua_dap speaks, and runs `.tl` with its chunks named after the `.tl` files (as `tl.loader()` does). A Lua plugin's own breakpoints in `.lua` files reach a Teal session through LSP4IJ's native-breakpoint forwarding (0.30.2 and newer). See [.scratch/debugging/spec.md](../../.scratch/debugging/spec.md).

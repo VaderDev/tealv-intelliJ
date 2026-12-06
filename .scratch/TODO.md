@@ -2,7 +2,7 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-06 (0.9.1 bumped).
+Last updated: 2026-12-06 (debugging tickets 03 + 04 reviewed and committed).
 
 ## Next step
 
@@ -15,10 +15,18 @@ Last updated: 2026-12-06 (0.9.1 bumped).
    that yields a cached `tl.lua` path; versions from the repo's tags, file from
    `raw.githubusercontent.com/teal-language/tl/v<ver>/tl.lua` via the IDE's HTTP client (proxy),
    cached under the IDE system dir; offer only >= the bundled version.
-2. **Breakpoints in `.tl`**: research done in `.scratch/debugging/` (recommended: LSP4IJ's DAP client
-   with emmylua_dap mapped to `*.tl`). The `tl` side is now run, not just read (no line drift, `.tl`
-   chunk names). Next: the user runs the CLion probe, `.scratch/debugging/issues/02-...md` (sample app
-   and launcher in `prototypes/runtime-probe/app/`). No plugin code before it works.
+2. **Debugging `.tl` in embedding hosts** (attach mode first, user's priority): specified in
+   `.scratch/debugging/spec.md`. Plugin registers an LSP4IJ debug adapter (emmylua_dap, fetched pinned
+   on first Debug, claims `.tl` + `.lua`) and a "Teal" run configuration connecting to the host's
+   emmy_core (default `127.0.0.1:9966`). Reference host: the user's `teal` repo (`hello --debug`).
+   ADR 0001 fifth amendment. Tickets 03 (`download/ToolCache`, also the base for the tl version
+   download above) and 04 (`debug/`: adapter, installer, "Teal" run configuration) committed on `main`
+   (unreleased); **debugging works in CLion** (user, 2026-12-06; edge-case results on ticket 04). Next: **08** (blank-line breakpoints never hit; user: must be fixed;
+   grilling, decide A/B/C first), 07 (readable attach errors), 05 (docs), 06 (wait for the host's port,
+   for compound configurations). Teal-only debugging (plain `lua`, plugin-provided emmy_core) comes
+   after; notes in the map.
+3. **Lua without a Lua plugin?** Open question, options A/B/C in `.scratch/debugging/map.md`
+   (Not yet specified). Leaning: keep EmmyLua2 for `.lua` editing for now.
 
 ## Known gaps (decided to leave for now)
 
