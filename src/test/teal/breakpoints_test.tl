@@ -212,13 +212,13 @@ end
 
 eq("without a check, no type declaration runs", TYPE, at(57))
 eq("several lines, in request order", "17; 24; " .. TYPE,
-   describe(breakpoints.place(FIXTURE, "fixture.tl", { 15, 23, 2 }, env)))
+      describe(breakpoints.place(FIXTURE, "fixture.tl", { 15, 23, 2 }, env)))
 
 -- Collisions
 eq("a breakpoint placed on the line wins", "line 17 already has a breakpoint; 17; line 17 already has a breakpoint",
-   describe(breakpoints.place(FIXTURE, "fixture.tl", { 16, 17, 15 }, env)))
+      describe(breakpoints.place(FIXTURE, "fixture.tl", { 16, 17, 15 }, env)))
 eq("else the one moved the shortest way", "line 17 already has a breakpoint; 17",
-   describe(breakpoints.place(FIXTURE, "fixture.tl", { 15, 16 }, env)))
+      describe(breakpoints.place(FIXTURE, "fixture.tl", { 15, 16 }, env)))
 
 -- Lua text, parsed as Lua.
 local LUA = "local record = 1\n\nlocal function f(t)\n  -- comment\n\n  return t\nend\n\nprint(f(record))\n"

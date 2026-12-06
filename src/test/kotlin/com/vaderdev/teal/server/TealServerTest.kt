@@ -300,13 +300,11 @@ class TealServerTest {
     }
 
     @Test
-    fun `formatting a text that doesn't parse is null`() {
+    fun `formatting a text with a syntax error formats the statements around it`() {
         start()
-        val uri = open("broken.tl", "local x = = 1\n")
-        val response = request("textDocument/formatting", mapOf(
-            "textDocument" to mapOf("uri" to uri), "options" to mapOf("tabSize" to 3, "insertSpaces" to true),
-        ))
-        assertTrue(response.get("result").isJsonNull, "expected null, got $response")
+        val text = "local x = = 1\nlocal y=2\n"
+        val uri = open("broken.tl", text)
+        assertEquals("local x = = 1\nlocal y = 2\n", applyEdits(text, formatting(uri)))
     }
 
     // --- hover, definition, type definition ---------------------------------------

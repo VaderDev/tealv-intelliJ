@@ -173,7 +173,6 @@ requests["textDocument/semanticTokens/full"] = function(params: any): any
    return semantic.full(workspace, doc)
 end
 
--- Null when the text doesn't parse: there is no structure to indent by.
 local function formatting(params: any): any
    local p = params as lsp.DocumentFormattingParams
    local doc = document(p.textDocument)
@@ -181,7 +180,6 @@ local function formatting(params: any): any
    local options: lsp.FormattingOptions = type(p.options) == "table" and p.options or {}
    local indent = options.insertSpaces == false and "\t" or (" "):rep(tonumber(options.tabSize) as integer or 4)
    local formatted = format.text(doc.text, doc.path, indent)
-   if not formatted then return json.null end
    local first, last: integer, integer
    if type(p.range) == "table" then
       local range = p.range

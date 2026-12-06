@@ -2,7 +2,7 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-06 (doc comments stage 1 checked by the user, stage 2 tickets 05/06 written; formatting `.tl` committed, IDE testing taken as passed until the user says otherwise).
+Last updated: 2026-12-06 (doc comments stage 1 checked by the user, stage 2 tickets 05/06 written; formatting `.tl` committed, IDE testing taken as passed until the user says otherwise; formatting round 2 committed, likewise taken as passed).
 
 ## Next step
 
@@ -29,6 +29,21 @@ Last updated: 2026-12-06 (doc comments stage 1 checked by the user, stage 2 tick
 3. **Formatting `.tl`** done (committed on `main`, unreleased): Reformat Code (file, selection) from the
    server's `format.tl`; rules in `.scratch/formatting/spec.md`. User tested the first round in the IDE; the
    later rules (colons, braces, calls, wrapped lines at +2) are taken as passed until they report a problem.
+   **Round 2** (issue 02, committed; IDE testing taken as passed, user reports failures): a file with syntax errors formats
+   per top-level statement (broken ones stay as written), a hanging bracket's lines at +2, one space around
+   control-structure keywords (`if (a)`, `while (x)`, `in`, `do`, `then`...) and after `local`/`return`.
+   **Next** (user asked for it, 2026-12-06; not specified, ranked by Claude's guess at value):
+   1. Line breaks: wrap past a right margin (arguments, tables, operator chains, using the +2/hanging rules),
+      maybe split and join statements. Breaks the "never moves code between lines" rule on purpose; needs a width.
+   2. Enter and typing from the server (`textDocument/onTypeFormatting`): today Enter follows the TextMate
+      `indentationRules`, which know neither +2 continuation nor hanging brackets, so typing and Reformat Code
+      disagree; also dedent on typing `end`/`else`/`until`. Same LSP route as doc-comments ticket 05.
+   3. Blank lines: collapse runs, none at a block's start or end, final newline (LSP `insertFinalNewline`,
+      `trimFinalNewlines`, if LSP4IJ sends them: unchecked).
+   4. Settings: a Teal Code Style page (or `.editorconfig`/`tlconfig.lua` keys) for right margin, continuation
+      levels, brace padding, keyword spacing; the indent already comes from the IDE.
+   5. Comments and leftovers: `--x` -> `-- x`, aligning a run of trailing comments, spacing in `[ ]`, `not(x)`.
+   Also floated: sorting requires (Cerulean does), quote style.
 4. **Lua without a Lua plugin?** Open question, options A/B/C in `.scratch/debugging/map.md`
    (Not yet specified). Leaning: keep EmmyLua2 for `.lua` editing for now.
 5. **Doc comments** stage 1 done (merged on `main`, unreleased; user: "works, good enough first stage"):

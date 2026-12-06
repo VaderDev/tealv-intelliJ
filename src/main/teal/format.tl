@@ -189,6 +189,10 @@ local record Open
    code: boolean
    -- Indent level of the line it opened on.
    base: integer
+   -- A bracket with code after it on its line: "f(a,\n      b)".
+   hanging: boolean
+   -- Indent level of the lines inside it.
+   inner: integer
 end
 
 local CODE_OPENERS: {string:string} = { ["do"] = "end", ["then"] = "end", ["else"] = "end", ["repeat"] = "until" }
@@ -227,15 +231,20 @@ local function leading_closers(tokens: {tl.Token}, i: integer): integer
    return count
 end
 
+local function heads_statement(tk: tl.Token): boolean
+   return tk.kind == "keyword" and (tk.tk == "then" or tk.tk == "do")
+end
+
 -- A line continuing an expression begun on an earlier line:
--- "local s = a\n      .. b" in a block, "{ x = a\n      .. b }" in brackets. A
--- line opening with `then` or `do` belongs to its `if`, `while` or `for`.
--- Type bodies separate fields by line breaks alone, so they never continue.
+-- "local s = a\n      .. b" in a block, "{\n   x = a\n         .. b }" in
+-- brackets. A line opening with `then` or `do` belongs to its `if`, `while`
+-- or `for`. Type bodies separate fields by line breaks alone, so they never
+-- continue; a hanging bracket's lines continue all alike, at its inner level.
 local function continues(tokens: {tl.Token}, i: integer, shape: Shape, top: Open): boolean
    local tk = tokens[i]
-   if tk.kind == "hashbang" or (tk.kind == "keyword" and (tk.tk == "then" or tk.tk == "do")) then return false end
+   if tk.kind == "hashbang" or heads_statement(tk) then return false end
    if not top or top.code then return not shape.statement_start[i] end
-   if top.closer == "end" then return false end
+   if top.closer == "end" or top.hanging then return false end
    local before = tokens[i - 1]
    return not (before.kind == "," or before.kind == ";" or BRACKETS[before.kind as string] ~= nil)
 end
@@ -250,21 +259,17 @@ local function levels_of(tokens: {tl.Token}, items: {Item}, shape: Shape): {inte
    local levels: {integer:integer} = {}
    local stack: {Open} = {}
    local level = 0
-   -- Level of the statement the current line continues, if it does.
-   local statement_level: integer
    local prev_last_y = 0
    for _, it in ipairs(items) do
       if it.y > prev_last_y then
          local top = stack[#stack]
-         level = top and top.base + 1 or 0
-         statement_level = nil
+         level = top and top.inner or 0
          if it.token then
             local closing = leading_closers(tokens, it.token)
             if closing > #stack then return nil end
             if closing > 0 then
                level = stack[#stack - closing + 1].base
             elseif continues(tokens, it.token, shape, top) then
-               statement_level = level
                level = level + CONTINUATION_LEVELS
             end
          end
@@ -280,10 +285,18 @@ local function levels_of(tokens: {tl.Token}, items: {Item}, shape: Shape): {inte
          end
          local expected, code = opener_of(tokens, it.token, shape)
          if expected then
-            -- "if a\n   and b then": the body indents from the `if`.
-            local heads_statement = tk.kind == "keyword" and (tk.tk == "then" or tk.tk == "do")
-            local base = heads_statement and statement_level or level
-            table.insert(stack, { closer = expected, code = code, base = base })
+            local base = level
+            if heads_statement(tk) then
+               -- On a wrapped line, the body still indents from the statement:
+               -- "if a\n      and b then\n   c()". Lower when the statement
+               -- itself opened mid-line: "pcall(function() if a then".
+               local top = stack[#stack]
+               base = math.min(level, top and top.inner or 0)
+            end
+            local next_tk = tokens[it.token + 1]
+            local hanging = CLOSING_BRACKETS[expected] and next_tk.kind ~= "$EOF$" and next_tk.y == tk.y
+            local inner = base + (hanging and CONTINUATION_LEVELS or 1)
+            table.insert(stack, { closer = expected, code = code, base = base, hanging = hanging, inner = inner })
          end
       end
    end
@@ -291,9 +304,24 @@ local function levels_of(tokens: {tl.Token}, items: {Item}, shape: Shape): {inte
    return levels
 end
 
+-- Control structures, one space on both sides: "for k in(t)do" -> "for k in (t) do",
+-- "if(a)then" -> "if (a) then". Not `end` or `function`: "end)", "function(x)".
+local SPACED_KEYWORDS: {string:boolean} = {
+   ["if"] = true, ["then"] = true, ["elseif"] = true, ["else"] = true, ["while"] = true, ["for"] = true,
+   ["in"] = true, ["do"] = true, ["repeat"] = true, ["until"] = true,
+}
+-- One space after: "return(x)" -> "return (x)".
+local LEADING_KEYWORDS: {string:boolean} = { ["local"] = true, ["return"] = true }
+
+local function is_keyword(tk: tl.Token, set: {string:boolean}): boolean
+   return tk.kind == "keyword" and set[tk.tk]
+end
+
 -- The space between two tokens on one line; nil keeps it.
 local function gap(tokens: {tl.Token}, i: integer, j: integer, shape: Shape): string
    local a, b = tokens[i], tokens[j]
+   if is_keyword(a, SPACED_KEYWORDS) or is_keyword(b, SPACED_KEYWORDS) then return " " end
+   if is_keyword(a, LEADING_KEYWORDS) then return " " end
    if shape.argument_opens[j] then return "" end
    if a.kind == "{" and b.kind == "}" then return "" end
    if a.kind == "{" then return BRACE_PADDING[shape.braces[i]] end
@@ -369,11 +397,9 @@ local function apply(line: string, splices: {Splice}): string
    return table.concat(out)
 end
 
--- `text` formatted with `indent` per level ("   ", "\t"), or nil when it
--- doesn't parse. `.lua` paths parse as Lua.
-function format.text(text: string, path: string, indent: string): string
-   local tokens = lex(text, path)
-   if not tokens then return nil end
+-- tl's parse tree, past any errors it recovered from. `.lua` paths parse
+-- as Lua.
+local function parse(tokens: {tl.Token}, path: string): syntax.Node, {tl.Error}
    local errs: {tl.Error} = {}
    local is_lua = path:lower():sub(-4) == ".lua"
    -- The parser inserts a `;` of its own before a line opening with `(`;
@@ -381,8 +407,16 @@ function format.text(text: string, path: string, indent: string): string
    local parsed: {tl.Token} = {}
    for i, tk in ipairs(tokens) do parsed[i] = tk end
    local ast = tl.parse_program(parsed, errs, path, is_lua and "lua" or "tl")
+   return ast as syntax.Node, errs
+end
+
+-- `text` formatted, or nil when it doesn't parse.
+local function format_complete(text: string, path: string, indent: string): string
+   local tokens = lex(text, path)
+   if not tokens then return nil end
+   local ast, errs = parse(tokens, path)
    if #errs > 0 or not ast then return nil end
-   local ok, result = pcall(shape_of, tokens, ast as syntax.Node)
+   local ok, result = pcall(shape_of, tokens, ast)
    if not ok then return nil end
    local shape = result as Shape
 
@@ -433,6 +467,87 @@ function format.text(text: string, path: string, indent: string): string
    local relexed = lex(formatted, path)
    if not relexed or not same_tokens(tokens, relexed) then return nil end
    return formatted
+end
+
+-- Block and bracket depth before each line's first token, and at the end.
+-- Taken from a tree tl recovered past errors, so off near them.
+local function depths_of(tokens: {tl.Token}, shape: Shape): {integer:integer}, integer
+   local depths: {integer:integer} = {}
+   local depth = 0
+   for i, tk in ipairs(tokens) do
+      if tk.kind == "$EOF$" then break end
+      if not depths[tk.y] then depths[tk.y] = depth end
+      if closer_of(tk) then depth = math.max(depth - 1, 0) end
+      if opener_of(tokens, i, shape) then depth = depth + 1 end
+   end
+   return depths, depth
+end
+
+local STATEMENT_KEYWORDS: {string:boolean} = {
+   ["local"] = true, ["function"] = true, ["return"] = true, ["if"] = true, ["for"] = true, ["while"] = true,
+   ["repeat"] = true, ["do"] = true, ["goto"] = true, ["break"] = true,
+}
+
+-- Column 1 holds top-level statements only, in formatted code.
+local function starts_top_level(tk: tl.Token): boolean
+   return tk.x == 1 and (tk.kind == "identifier" or tk.kind == "::" or is_keyword(tk, STATEMENT_KEYWORDS))
+end
+
+-- A text that doesn't parse, formatted per top-level statement: one that
+-- parses on its own is formatted, the others stay as written. A missing
+-- `end` or bracket costs its statement only, not the rest of the file.
+-- Each piece starts in column 1, so its first line never moves; one inside
+-- a broken statement formats from there.
+local function format_pieces(text: string, path: string, indent: string): string
+   local lines, terminators = split_lines(text)
+   -- Lex errors are fine here: only positions count.
+   local tokens = tl.lex(text, path)
+   local depths: {integer:integer} = {}
+   local final_depth = 0
+   local ast = parse(tokens, path)
+   local ok, result = pcall(shape_of, tokens, ast)
+   if ast and ok then depths, final_depth = depths_of(tokens, result as Shape) end
+
+   local starts: {integer} = { 1 }
+   for _, tk in ipairs(tokens) do
+      if tk.y > 1 and starts_top_level(tk) then table.insert(starts, tk.y) end
+   end
+   local after_last = #lines + 1
+   table.insert(starts, after_last)
+   depths[after_last] = final_depth
+   local function depth_at(y: integer): integer
+      return depths[y] or 0
+   end
+
+   local function piece(from: integer, to: integer): string
+      local parts: {string} = {}
+      for y = from, to - 1 do table.insert(parts, lines[y] .. terminators[y]) end
+      return table.concat(parts)
+   end
+   local out: {string} = {}
+   local k = 1
+   while k < #starts do
+      local from, depth = starts[k], depth_at(starts[k])
+      -- The statement ends where the depth comes back down to its own.
+      local j = k + 1
+      while j < #starts and depth_at(starts[j]) > depth do j = j + 1 end
+      local formatted: string
+      if depth_at(starts[j]) == depth then formatted = format_complete(piece(from, starts[j]), path, indent) end
+      if formatted then
+         table.insert(out, formatted)
+         k = j
+      else
+         table.insert(out, piece(from, starts[k + 1]))
+         k = k + 1
+      end
+   end
+   return table.concat(out)
+end
+
+-- `text` formatted with `indent` per level ("   ", "\t"). `.lua` paths
+-- parse as Lua. A text with syntax errors formats per top-level statement.
+function format.text(text: string, path: string, indent: string): string
+   return format_complete(text, path, indent) or format_pieces(text, path, indent)
 end
 
 -- LSP columns count UTF-16 units: one per character, two past U+FFFF

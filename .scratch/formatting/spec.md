@@ -33,6 +33,10 @@ Reformat Code (whole file or selection) fixes indentation and a few spacing rule
   - No space before a call's `(` or `{` (`f (x)` -> `f(x)`, `foo {1}` -> `foo{1}`) or a parameter list's `(`
     (`function (x)`, `function f (x)`, `function (integer)` in a type) (user, 2026-12-06). Not before a string
     argument (`require "x"`), nor a `(` that's no call (`if (a)`).
+  - One space on both sides of a control structure's keywords: `if then elseif else while for in do repeat until`
+    (`for k in(t)do` -> `for k in (t) do`, `if(a)` -> `if (a)`); one after `local` and `return`
+    (`return(x)` -> `return (x)`) (user, 2026-12-06). `as` and `is` are binary operators already. Not `end` or
+    `function`: `end)`, `function(x)`.
   - "One space" is exact: wherever a rule asks for one, excess spaces collapse (user, 2026-12-06).
 - **Never moves code between lines**: no joining, no wrapping, line count unchanged.
 - **Left as written** (decided while implementing): the gap next to a comment (trailing-comment alignment), long
@@ -43,10 +47,19 @@ Reformat Code (whole file or selection) fixes indentation and a few spacing rule
   `then`/`do` on a wrapped line opens its body one level below the statement (`if a\n      and b then` ->
   body at +1 from `if`, the wrapped line at +2). Alignment to a column (`and` under `lex_decimals`) becomes two
   levels.
+- **Hanging brackets** (user, 2026-12-06): a bracket with code after it on its line puts the lines inside at +2,
+  all alike (`cart:add("cheese",\n      399, 5)`, a parameter list too); a bracket ending its line keeps +1 for
+  its elements (`g(\n   a,\n   b)`, tables opened with `{` at the line end).
 - **Indent unit from the editor**: LSP `FormattingOptions` (`tabSize`, `insertSpaces`), i.e. the IDE's indent
   settings for the file (Other File Types, or `.editorconfig`). No setting of ours.
-- **Safety**: no edits when the text doesn't lex or parse, when blocks don't balance, or when the result
-  doesn't re-lex to the same tokens and comments.
+- **Safety**: a text formats only when it lexes, parses and balances, and the result re-lexes to the same tokens
+  and comments.
+- **Syntax errors** (user, 2026-12-06): a text that doesn't parse formats per top-level statement. Each line starting
+  in column 1 with a statement word or a name starts one (formatted code puts only top-level statements there);
+  a statement ends at the next such line where tl's recovered tree is back at its depth, so a missing `end` or
+  bracket costs its own statement only. A statement that parses on its own is formatted under the rules above,
+  the others stay as written. Weak spot: in code whose inner lines also start in column 1, a statement inside a
+  broken one formats from its own first line (which never moves). Type errors never mattered.
 - **Edits**: one per changed line, spanning only the changed part, columns in UTF-16 units.
 - **Enter indentation** stays with the TextMate route (`indentationRules` in `language-configuration.json`);
   no `textDocument/onTypeFormatting` yet.
@@ -54,3 +67,4 @@ Reformat Code (whole file or selection) fixes indentation and a few spacing rule
 ## Issues
 
 1. [01: Reformat Code for `.tl`](issues/01-reformat-code.md)
+2. [02: Syntax errors, hanging brackets, keyword spacing](issues/02-errors-hanging-keywords.md)

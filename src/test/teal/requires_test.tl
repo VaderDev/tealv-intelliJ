@@ -51,14 +51,14 @@ write("src/commented.tl", "-- global record Player\n")
 write("src/stats.tl", "global record PlayerStats\nend\n")
 local current = write("src/engine/run.tl", "global record Player\nend\n")
 eq("finds globals of any kind, skipping locals, hidden dirs, comments, longer names and the current file",
-   "src.entities.kinds,src.entities.player",
-   modules(requires.find_global_declarations(root, "Player", current)))
+      "src.entities.kinds,src.entities.player",
+      modules(requires.find_global_declarations(root, "Player", current)))
 
 -- module_name
 eq("drops the whole .d.tl suffix", "types.love", requires.module_name({ root }, write("types/love.d.tl", "")))
 local scripts_dirs = { root .. SEP .. "scripts", root }
 eq("relative to the first dir containing the file", "shop.cart",
-   requires.module_name(scripts_dirs, write("scripts/shop/cart.tl", "")))
+      requires.module_name(scripts_dirs, write("scripts/shop/cart.tl", "")))
 eq("nil outside every dir", nil, requires.module_name({ root .. SEP .. "scripts" }, write("other/x.tl", "")))
 
 -- required_modules
@@ -69,7 +69,7 @@ local M = require 'src.data.decks'
 local a, b = require("x.a"), require("x.b")
 ]])
 check("finds required modules in every form",
-   required["src.engine.run_types"] and required["src.data.decks"] and required["x.a"] and required["x.b"])
+      required["src.engine.run_types"] and required["src.data.decks"] and required["x.a"] and required["x.b"])
 check("ignores commented-out requires", not required["src.entities.player"])
 
 -- insertion_line
@@ -83,7 +83,7 @@ local C = require("c")
 local M = {}
 local late = require("late")]]))
 eq("inserts at line 0 when the file starts with no requires", 0,
-   requires.insertion_line("-- header\nlocal M = {}\nreturn M\n"))
+      requires.insertion_line("-- header\nlocal M = {}\nreturn M\n"))
 
 -- module_at: a require argument, quotes included; not other strings
 local tl = require("tl")

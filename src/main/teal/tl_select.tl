@@ -65,7 +65,7 @@ local function backfill_lua53()
             return string.char(0xE0 + floor(cp / 0x1000), 0x80 + floor(cp / 0x40) % 0x40, 0x80 + cp % 0x40)
          end
          return string.char(0xF0 + floor(cp / 0x40000), 0x80 + floor(cp / 0x1000) % 0x40,
-            0x80 + floor(cp / 0x40) % 0x40, 0x80 + cp % 0x40)
+               0x80 + floor(cp / 0x40) % 0x40, 0x80 + cp % 0x40)
       end
       rawset(_G as {string:any}, "utf8", {
          char = function(...: integer): string
