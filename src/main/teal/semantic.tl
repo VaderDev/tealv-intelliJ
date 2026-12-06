@@ -58,7 +58,15 @@ local TYPE_KEYWORDS: {string:TokenType} = { record = "class", interface = "inter
 local enum NodeKind
    "argument" "variable" "type_identifier" "identifier" "literal_table_item"
    "global_declaration" "type:nominal"
+   "type:string" "type:number" "type:integer" "type:boolean" "type:any" "type:thread"
 end
+
+-- Built-in type names, by the node tl parses each into. `nil` is a keyword
+-- token; `userdata` parses as a nominal type.
+local BUILTIN_TYPES: {string:NodeKind} = {
+   string = "type:string", number = "type:number", integer = "type:integer",
+   boolean = "type:boolean", any = "type:any", thread = "type:thread",
+}
 
 local type Kinds = {NodeKind:boolean}
 
@@ -104,6 +112,13 @@ local NONE: Kinds = {}
 
 local function is_function(t: TypeInfo): boolean
    return t ~= nil and (t.t == codes.FUNCTION or t.t == codes.POLY)
+end
+
+-- tl's own declaration files; the prelude holds `metatable<T>`.
+local STDLIB_FILES: {string:boolean} = { ["stdlib.d.tl"] = true, ["prelude.d.tl"] = true }
+
+local function in_stdlib(t: TypeInfo): boolean
+   return t ~= nil and STDLIB_FILES[t.file] == true
 end
 
 local function is_call(tokens: {Token}, i: integer): boolean
@@ -187,16 +202,16 @@ function Classifier:reference(i: integer): TokenType, integer
 
    local id = tr.globals[name]
    if not id then return nil end
-   local mods = GLOBAL
-   local t = tr.types[id]
-   if t and t.file == "stdlib.d.tl" then mods = mods + DEFAULT_LIBRARY end
+   local stdlib = in_stdlib(tr.types[id])
+   local mods = stdlib and GLOBAL + DEFAULT_LIBRARY or GLOBAL
    if is_function(lookup.resolve(tr, id)) and is_call(tokens, i) then return "function", mods end
    return "variable", mods
 end
 
 -- A type annotation (`p: Player`, `img: love.graphics.Image`): its first
 -- name carries the `nominal` node. Every name of the dotted chain is a type,
--- the last one being the type itself.
+-- the last one being the type itself. A type the standard library declares
+-- (`metatable<T>`, `FILE`) is a built-in type, like `string`.
 function Classifier:type_reference(i: integer): TokenType, integer
    local tokens = self.tokens
    local last = i
@@ -205,8 +220,9 @@ function Classifier:type_reference(i: integer): TokenType, integer
       last = last + 2
       self.chain[last] = "class"
    end
-   local id = lookup.by_pos(self.tr, self.path, tokens[i].y, tokens[i].x)
-   self.chain[last] = type_kind(lookup.resolve(self.tr, id))
+   local t = lookup.resolve(self.tr, lookup.by_pos(self.tr, self.path, tokens[i].y, tokens[i].x))
+   if last == i and in_stdlib(t) then return "type", DEFAULT_LIBRARY end
+   self.chain[last] = type_kind(t)
    return self.chain[i] or "class", 0
 end
 
@@ -221,6 +237,7 @@ function Classifier:classify(i: integer): TokenType, integer
    if fn then return fn, DECLARATION end
    if k.argument then return "parameter", DECLARATION end
    if self.chain[i] then return self.chain[i], 0 end
+   if k[BUILTIN_TYPES[tk.tk]] then return "type", DEFAULT_LIBRARY end
    if k["type:nominal"] then return self:type_reference(i) end
 
    if lookup.is_member_op(tokens, i - 1) then

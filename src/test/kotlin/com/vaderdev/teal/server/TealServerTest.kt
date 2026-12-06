@@ -854,6 +854,10 @@ class TealServerTest {
         check("print", 1, "function", "global", "defaultLibrary")
         check("p", 2, "parameter")
         check("name", 2, "property")
+        check("string", 1, "type", "defaultLibrary")
+        check("number", 1, "type", "defaultLibrary")
+        check("integer", 1, "type", "defaultLibrary")
+        check("boolean", 1, "type", "defaultLibrary")
         check("string", 2, "variable", "global", "defaultLibrary")
         check("format", 1, "function")
         check("update", 2, "method")
@@ -863,6 +867,9 @@ class TealServerTest {
         check("love", 1, "variable", "global")
         check("graphics", 1, "property")
         check("Image", 1, "class")
+        check("metatable", 1, "type", "defaultLibrary")
+        check("FILE", 1, "type", "defaultLibrary")
+        check("setmetatable", 1, "function", "global", "defaultLibrary")
     }
 
     @Test
@@ -909,6 +916,9 @@ class TealServerTest {
               return img.width + w
             end
             print(heal, width)
+            local Player_mt: metatable<Player> = { __index = Player }
+            local f: FILE = io.stdout
+            print(setmetatable({ name = "x" }, Player_mt), f)
         """.trimIndent() + "\n"
 
         const val MAIN_USING_DEP = "local dep = require(\"dep\")\nlocal n: integer = dep.value()\nprint(n)\n"

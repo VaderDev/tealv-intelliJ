@@ -9,7 +9,8 @@ import com.redhat.devtools.lsp4ij.features.semanticTokens.SemanticTokensColorsPr
  * Colors the Teal server's semantic tokens (teal-server/semantic.lua) with the IDE's standard Language
  * Defaults keys, so .tl files follow the user's color scheme the way Lua files do. LSP4IJ's stock mapping
  * can't do that: it has no global-variable key, colors every plain `variable` as a reassigned local, and
- * honors `defaultLibrary` on functions only. `global` is the server's own modifier.
+ * honors `defaultLibrary` on functions only. `global` is the server's own modifier. Built-ins get [TealColors]
+ * keys instead: their Language Defaults key is unstyled in Darcula and Dark.
  */
 class TealSemanticTokensColorsProvider : SemanticTokensColorsProvider {
 
@@ -18,7 +19,8 @@ class TealSemanticTokensColorsProvider : SemanticTokensColorsProvider {
 
     companion object {
         fun colorFor(tokenType: String, modifiers: List<String>): TextAttributesKey? = when {
-            "defaultLibrary" in modifiers -> Colors.PREDEFINED_SYMBOL
+            "defaultLibrary" in modifiers ->
+                if (tokenType == "type") TealColors.BUILTIN_TYPE else TealColors.STANDARD_LIBRARY
             tokenType == "parameter" -> Colors.PARAMETER
             tokenType == "variable" -> when {
                 "global" in modifiers -> Colors.GLOBAL_VARIABLE

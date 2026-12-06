@@ -5,7 +5,8 @@
 
     <description><![CDATA[
     <p>Teal (.tl) support for IntelliJ IDEA: syntax and semantic highlighting (locals, parameters, globals,
-    fields, functions and types, in your color scheme's standard colors), inline diagnostics, hover, go-to-definition
+    fields, functions and types in your color scheme's standard colors; built-in types and the standard library
+    in their own, under Color Scheme | Teal), inline diagnostics, hover, go-to-definition
     (including from a <code>require</code> string to the module's file), type definition, completion, signature help,
     Find Usages across the project, Go to Implementation from a record field to its method bodies, and a quick fix that adds the missing <code>require</code> for an unknown global
     type.</p>
@@ -28,6 +29,10 @@
                                  instance="com.vaderdev.teal.TealConfigurable"/>
         <textmate.bundleProvider implementation="com.vaderdev.teal.TealTextMateBundleProvider"/>
         <fileIconProvider implementation="com.vaderdev.teal.TealFileIconProvider"/>
+        <colorSettingsPage implementation="com.vaderdev.teal.TealColorSettingsPage"/>
+        <!-- Dark and Light inherit these through their parent schemes. -->
+        <additionalTextAttributes scheme="Default" file="colorSchemes/TealDefault.xml"/>
+        <additionalTextAttributes scheme="Darcula" file="colorSchemes/TealDarcula.xml"/>
         <!-- Ahead of the TextMate plugin's own strategy, which checks every token. -->
         <spellchecker.support language="textmate" order="first"
                               implementationClass="com.vaderdev.teal.TealSpellcheckingStrategy"/>

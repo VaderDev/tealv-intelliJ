@@ -24,8 +24,9 @@ class TealSemanticTokensColorsProviderTest {
     }
 
     @Test
-    fun `the standard library is a predefined symbol, whatever its kind`() {
-        assertEquals(Colors.PREDEFINED_SYMBOL, colorFor("function", listOf("global", "defaultLibrary")))
-        assertEquals(Colors.PREDEFINED_SYMBOL, colorFor("variable", listOf("global", "defaultLibrary")))
+    fun `built-in types and the standard library get Teal's own keys, whatever the library item's kind`() {
+        assertEquals(TealColors.STANDARD_LIBRARY, colorFor("function", listOf("global", "defaultLibrary")))
+        assertEquals(TealColors.STANDARD_LIBRARY, colorFor("variable", listOf("global", "defaultLibrary")))
+        assertEquals(TealColors.BUILTIN_TYPE, colorFor("type", listOf("defaultLibrary")))
     }
 }
