@@ -1,7 +1,8 @@
 -- Semantic highlighting: textDocument/semanticTokens/full. Classifies each
 -- identifier of a document from tl's view of the code, so the IDE can color
--- locals, parameters, globals, fields, functions and types differently. The
--- TextMate grammar colors everything else (keywords, literals, comments).
+-- locals, parameters, globals, fields, functions and types differently, plus
+-- `require` as a keyword. The TextMate grammar colors everything else
+-- (keywords, literals, comments).
 --
 -- Whether a name is a value or a type, a field or a declaration, comes from
 -- the node tl's parser puts at its position (`variable`, `identifier`,
@@ -24,7 +25,7 @@ local codes = tl.typecodes
 local record semantic
    -- The legend's token types; a token's type is its index here, 0-based.
    enum TokenType
-      "class" "enum" "interface" "type" "parameter" "variable" "property" "function" "method"
+      "class" "enum" "interface" "type" "parameter" "variable" "property" "function" "method" "keyword"
    end
 
    TOKEN_TYPES: {TokenType}
@@ -33,7 +34,7 @@ end
 
 local type TokenType = semantic.TokenType
 
-semantic.TOKEN_TYPES = { "class", "enum", "interface", "type", "parameter", "variable", "property", "function", "method" }
+semantic.TOKEN_TYPES = { "class", "enum", "interface", "type", "parameter", "variable", "property", "function", "method", "keyword" }
 semantic.TOKEN_MODIFIERS = { "declaration", "readonly", "defaultLibrary", "global" }
 
 local TYPE: {TokenType:integer} = {}
@@ -47,6 +48,9 @@ local CONTEXTUAL: {string:boolean} = {
    record = true, interface = true, enum = true, type = true, userdata = true, metamethod = true,
    where = true, global = true, as = true, is = true, const = true, close = true, total = true,
 }
+
+-- Standard library globals shown as keywords: `require` reads as module syntax.
+local KEYWORD_GLOBALS: {string:boolean} = { require = true }
 
 -- Keywords that introduce a type declaration's name.
 local TYPE_KEYWORDS: {string:TokenType} = { record = "class", interface = "interface", enum = "enum", type = "type" }
@@ -203,6 +207,7 @@ function Classifier:reference(i: integer): TokenType, integer
    local id = tr.globals[name]
    if not id then return nil end
    local stdlib = in_stdlib(tr.types[id])
+   if stdlib and KEYWORD_GLOBALS[name] then return "keyword", 0 end
    local mods = stdlib and GLOBAL + DEFAULT_LIBRARY or GLOBAL
    if is_function(lookup.resolve(tr, id)) and is_call(tokens, i) then return "function", mods end
    return "variable", mods

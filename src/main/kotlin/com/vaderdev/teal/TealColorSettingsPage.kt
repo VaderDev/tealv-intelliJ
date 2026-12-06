@@ -51,6 +51,8 @@ class TealColorSettingsPage : ColorSettingsPage {
         )
 
         val DEMO = """
+            <kw>local</kw> <local>json</local> = <kw>require</kw>(<str>"json"</str>)
+
             <kw>local</kw> <kw>record</kw> <class>Player</class>
                <field>name</field>: <builtin>string</builtin>
                <field>scores</field>: {<builtin>string</builtin>:<builtin>integer</builtin>}

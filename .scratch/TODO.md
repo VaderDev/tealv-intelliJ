@@ -2,7 +2,7 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-06 (0.9.0 bumped).
+Last updated: 2026-12-06 (0.9.0 bumped; type references, built-in type and stdlib colors, require keyword, uncommitted).
 
 ## Next step
 
@@ -16,8 +16,9 @@ Last updated: 2026-12-06 (0.9.0 bumped).
    `raw.githubusercontent.com/teal-language/tl/v<ver>/tl.lua` via the IDE's HTTP client (proxy),
    cached under the IDE system dir; offer only >= the bundled version.
 2. **Breakpoints in `.tl`**: research done in `.scratch/debugging/` (recommended: LSP4IJ's DAP client
-   with emmylua_dap mapped to `*.tl`). Next is the user-side probe described in its map; no plugin
-   code before it works.
+   with emmylua_dap mapped to `*.tl`). The `tl` side is now run, not just read (no line drift, `.tl`
+   chunk names). Next: the user runs the CLion probe, `.scratch/debugging/issues/02-...md` (sample app
+   and launcher in `prototypes/runtime-probe/app/`). No plugin code before it works.
 
 ## Known gaps (decided to leave for now)
 
@@ -39,6 +40,21 @@ Last updated: 2026-12-06 (0.9.0 bumped).
   and server test failures carry the server's stderr.
 
 ## Done
+
+Unreleased (after 0.9.0):
+
+- Type names: declaration is Class name, every other use Class reference (enum, type alias too;
+  interfaces keep Interface name for both, the platform has no reference key for them).
+- Built-in types (`string`, `number`, `integer`, `boolean`, `any`, `thread`) are `type` + `defaultLibrary`
+  tokens. Built-in types and the standard library get own keys (`TealColors`, Color Scheme | Teal page)
+  falling back to Predefined symbol, which Darcula/Dark leave unstyled; shipped colors in
+  `resources/colorSchemes/` (built-in type 75DFDF in Darcula, 1C7D7D in Default; stdlib italic in
+  Darcula, nothing in Default since its Predefined symbol is italic already). Unverified in the IDE:
+  that Dark/Light inherit them.
+- Types declared in `stdlib.d.tl` or `prelude.d.tl` (`metatable<T>`, `FILE`) are built-in types too.
+- `require` (the stdlib global, not a shadowing local) is a `keyword` token -> Keyword.
+- Color Scheme | Teal preview shows `require`, `metatable<>` and `setmetatable`; its test runs the
+  IDE's `HighlightsExtractor` on it.
 
 Released in 0.9.0 (on `main`, 2026-12-06), all tests green on Linux and Windows:
 

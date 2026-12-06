@@ -21,6 +21,7 @@ class TealSemanticTokensColorsProviderTest {
         assertEquals(Colors.CLASS_NAME, colorFor("enum", listOf("declaration")))
         assertEquals(Colors.CLASS_REFERENCE, colorFor("type", emptyList()))
         assertEquals(Colors.INTERFACE_NAME, colorFor("interface", emptyList()))
+        assertEquals(Colors.KEYWORD, colorFor("keyword", emptyList()))
     }
 
     @Test

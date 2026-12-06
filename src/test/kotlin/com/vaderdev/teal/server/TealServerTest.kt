@@ -826,7 +826,7 @@ class TealServerTest {
         assertTrue(provider.get("full").asBoolean)
         val legend = provider.getAsJsonObject("legend")
         assertTrue(legend.getAsJsonArray("tokenTypes").map { it.asString }.containsAll(
-            listOf("class", "parameter", "variable", "property", "function", "method"),
+            listOf("class", "parameter", "variable", "property", "function", "method", "keyword"),
         ))
         assertTrue(legend.getAsJsonArray("tokenModifiers").map { it.asString }.containsAll(
             listOf("declaration", "readonly", "defaultLibrary", "global"),
@@ -839,6 +839,7 @@ class TealServerTest {
         fun check(word: String, occurrence: Int, type: String, vararg modifiers: String) =
             assertEquals(type to modifiers.toSet(), tokens.at(word, occurrence), "$word #$occurrence")
 
+        check("require", 1, "keyword")
         check("Player", 1, "class", "declaration")
         check("name", 1, "property", "declaration")
         check("update", 1, "method", "declaration")

@@ -21,6 +21,7 @@ class TealSemanticTokensColorsProvider : SemanticTokensColorsProvider {
         fun colorFor(tokenType: String, modifiers: List<String>): TextAttributesKey? = when {
             "defaultLibrary" in modifiers ->
                 if (tokenType == "type") TealColors.BUILTIN_TYPE else TealColors.STANDARD_LIBRARY
+            tokenType == "keyword" -> Colors.KEYWORD
             tokenType == "parameter" -> Colors.PARAMETER
             tokenType == "variable" -> when {
                 "global" in modifiers -> Colors.GLOBAL_VARIABLE
