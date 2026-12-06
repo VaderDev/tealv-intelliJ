@@ -16,8 +16,10 @@ class TealSemanticTokensColorsProviderTest {
         assertEquals(Colors.INSTANCE_FIELD, colorFor("property", emptyList()))
         assertEquals(Colors.FUNCTION_DECLARATION, colorFor("method", listOf("declaration")))
         assertEquals(Colors.FUNCTION_CALL, colorFor("function", emptyList()))
-        assertEquals(Colors.CLASS_NAME, colorFor("class", emptyList()))
+        assertEquals(Colors.CLASS_NAME, colorFor("class", listOf("declaration")))
+        assertEquals(Colors.CLASS_REFERENCE, colorFor("class", emptyList()))
         assertEquals(Colors.CLASS_NAME, colorFor("enum", listOf("declaration")))
+        assertEquals(Colors.CLASS_REFERENCE, colorFor("type", emptyList()))
         assertEquals(Colors.INTERFACE_NAME, colorFor("interface", emptyList()))
     }
 

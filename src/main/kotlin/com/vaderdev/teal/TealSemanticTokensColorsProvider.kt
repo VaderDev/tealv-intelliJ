@@ -28,8 +28,10 @@ class TealSemanticTokensColorsProvider : SemanticTokensColorsProvider {
             tokenType == "property" -> Colors.INSTANCE_FIELD
             tokenType == "function" || tokenType == "method" ->
                 if ("declaration" in modifiers) Colors.FUNCTION_DECLARATION else Colors.FUNCTION_CALL
+            // No INTERFACE_REFERENCE key in the platform; declaration and uses share one color.
             tokenType == "interface" -> Colors.INTERFACE_NAME
-            tokenType == "class" || tokenType == "enum" || tokenType == "type" -> Colors.CLASS_NAME
+            tokenType == "class" || tokenType == "enum" || tokenType == "type" ->
+                if ("declaration" in modifiers) Colors.CLASS_NAME else Colors.CLASS_REFERENCE
             else -> null
         }
     }
