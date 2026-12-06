@@ -30,6 +30,10 @@ Last updated: 2026-12-06 (ticket 09 done and committed; headless IDE warnings go
    in `.scratch/formatting/map.md` (vendor Cerulean vs. own indent-only formatter in the server).
 4. **Lua without a Lua plugin?** Open question, options A/B/C in `.scratch/debugging/map.md`
    (Not yet specified). Leaning: keep EmmyLua2 for `.lua` editing for now.
+5. **Doc comments in hover** (user report, 2026-12-06: they never show): planned in
+   `.scratch/doc-comments/` (spec + tickets 01-04): 01 extraction, 02 hover, 03 completion popup
+   (`completionItem/resolve`) ready; 04 Doxygen tags waits on the user confirming its tag set.
+   No source touched.
 
 ## Known gaps (decided to leave for now)
 
