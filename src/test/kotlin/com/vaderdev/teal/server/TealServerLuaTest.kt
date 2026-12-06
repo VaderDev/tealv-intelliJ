@@ -27,6 +27,9 @@ class TealServerLuaTest {
     @Test
     fun `paths and uris are native on Windows`() = runLuaTest("paths_test.lua")
 
+    @Test
+    fun `breakpoints module, cross-checked against this Lua's line info`() = runLuaTest("breakpoints_test.lua")
+
     private fun runLuaTest(name: String) {
         val result = TealLuaRuntime.resolve()
         assumeTrue(result is TealLuaRuntime.Result.Found, "no usable lua here ($result); skipping")

@@ -16,9 +16,16 @@ import com.redhat.devtools.lsp4ij.dap.definitions.DebugAdapterServerDefinition
 import com.redhat.devtools.lsp4ij.dap.descriptors.DebugAdapterDescriptor
 import com.redhat.devtools.lsp4ij.dap.descriptors.ServerReadyConfig
 import com.redhat.devtools.lsp4ij.settings.ServerTrace
+import org.eclipse.lsp4j.debug.services.IDebugProtocolServer
+import org.eclipse.lsp4j.jsonrpc.Launcher
+import org.eclipse.lsp4j.jsonrpc.MessageConsumer
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
+import java.util.concurrent.ExecutorService
+import java.util.function.UnaryOperator
 import kotlin.io.path.isDirectory
 
 /**
@@ -68,9 +75,15 @@ class TealDebugAdapterDescriptor(
         debugMode: DebugMode,
         serverTrace: ServerTrace,
         parentClient: DAPClient?,
-    ): DAPClient = HostClient(debugProcess, dapParameters, isDebug, debugMode, serverTrace, parentClient, endpoint)
+    ): DAPClient = HostClient(
+        debugProcess, dapParameters, isDebug, debugMode, serverTrace, parentClient, endpoint,
+        BreakpointMover(TealServerPlacer(environment.project)),
+    )
 
-    /** Says where the host was expected when the session can't start; LSP4IJ prints the message in the console. */
+    /**
+     * Says where the host was expected when the session can't start; LSP4IJ prints the message in the console.
+     * Moves breakpoints off lines that never run ([BreakpointMover]).
+     */
     private class HostClient(
         debugProcess: DAPDebugProcess,
         dapParameters: Map<String, Any>,
@@ -79,7 +92,15 @@ class TealDebugAdapterDescriptor(
         serverTrace: ServerTrace,
         parentClient: DAPClient?,
         private val endpoint: HostEndpoint,
+        private val mover: BreakpointMover,
     ) : DAPClient(debugProcess, dapParameters, isDebug, debugMode, serverTrace, parentClient) {
+
+        override fun createLauncher(
+            wrapper: UnaryOperator<MessageConsumer>,
+            input: InputStream,
+            output: OutputStream,
+            threadPool: ExecutorService,
+        ): Launcher<out IDebugProtocolServer> = super.createLauncher(mover.wrapping(wrapper), input, output, threadPool)
 
         override fun connectToServer(indicator: ProgressIndicator): CompletableFuture<Void> {
             val connected = CompletableFuture<Void>()

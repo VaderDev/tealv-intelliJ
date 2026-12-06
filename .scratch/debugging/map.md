@@ -45,6 +45,15 @@ companion plugin.
   pipe), ready line before the adapter connects. emmy_core 1.9.2 pins: win32-x64.zip `c7e70b20...`, win32-x86.zip
   `74267fcc...`, darwin-arm64.zip `d025c40a...`, darwin-x64.zip `34e70fc6...`, linux-x64.zip `275efd6a...`; its repo has
   no license file, so fetch, don't bundle. Pure-Lua debugger kept as a possible later addition.
+- [Breakpoints on lines without code](issues/08-breakpoints-on-lines-without-code.md) (2026-12-06, grilled): nothing
+  downstream moves a line (emmylua_dap, emmy_core match exactly), so the plugin does. The Teal server tells, from
+  tl's AST, where each breakpoint of a `.tl` or `.lua` file runs (next line in the block, else the block's last;
+  `else` into its branch, block `end` past the statement, `local function` header into the body, a line above a
+  definition to its `end`); grey with a reason where nothing fits (type declarations, empty blocks, collisions).
+  `HostClient` rewrites `setBreakpoints` on the wire; LSP4IJ 0.30.2 matches stops to the moved line. Line events
+  measured in the [line-events probe](prototypes/line-events/README.md). Built in
+  [09](issues/09-move-breakpoints-to-lines-that-run.md): `breakpoints.tl`, `BreakpointMover`; a record used as a value
+  emits code on its header line, so type declarations are grey only when tl elides them. Checked in CLion.
 
 ## Not yet specified
 

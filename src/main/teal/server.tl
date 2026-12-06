@@ -30,6 +30,7 @@ local json = require("json")
 local lsp = require("lsp")
 local rpc = require("rpc")
 local uri = require("uri")
+local breakpoints = require("breakpoints")
 local diagnostics = require("diagnostics")
 local features = require("features")
 local semantic = require("semantic")
@@ -162,6 +163,18 @@ requests["textDocument/semanticTokens/full"] = function(params: any): any
    local doc = document((params as lsp.TextDocumentParams).textDocument)
    if not doc then return { data = json.array() } end
    return semantic.full(workspace, doc)
+end
+
+-- The text comes with the request: a .lua file is no document here, and a
+-- breakpoint must land where the gutter shows it, unsaved edits included.
+-- Null when the text doesn't parse; the client then leaves lines as they are.
+requests["teal/breakpointLines"] = function(params: any): any
+   local p = params as lsp.BreakpointLinesParams
+   if type(p.uri) ~= "string" or type(p.text) ~= "string" or type(p.lines) ~= "table" then return json.null end
+   local path = uri.to_path(p.uri) or p.uri
+   local targets = breakpoints.place(p.text, path, p.lines, workspace.env)
+   if not targets then return json.null end
+   return #targets > 0 and targets or json.array()
 end
 
 notifications["initialized"] = function(): any end

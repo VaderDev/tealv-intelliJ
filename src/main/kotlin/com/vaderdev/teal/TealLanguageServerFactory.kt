@@ -8,7 +8,9 @@ import com.redhat.devtools.lsp4ij.LanguageServerFactory
 import com.redhat.devtools.lsp4ij.client.LanguageClientImpl
 import com.redhat.devtools.lsp4ij.server.StreamConnectionProvider
 import com.vaderdev.teal.TealLuaRuntime.Result
+import com.vaderdev.teal.server.TealLanguageServer
 import com.vaderdev.teal.server.TealServerConnectionProvider
+import org.eclipse.lsp4j.services.LanguageServer
 
 class TealLanguageServerFactory : LanguageServerFactory {
 
@@ -33,6 +35,8 @@ class TealLanguageServerFactory : LanguageServerFactory {
     }
 
     override fun createLanguageClient(project: Project): LanguageClientImpl = LanguageClientImpl(project)
+
+    override fun getServerInterface(): Class<out LanguageServer> = TealLanguageServer::class.java
 
     companion object {
         /** The id in plugin.xml; it predates the bundled server and is kept for users' LSP4IJ settings. */

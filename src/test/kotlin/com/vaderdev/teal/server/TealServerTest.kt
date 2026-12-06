@@ -240,6 +240,33 @@ class TealServerTest {
         assertEquals(0, process.exitValue())
     }
 
+    // --- teal/breakpointLines -----------------------------------------------------
+
+    @Test
+    fun `breakpoint lines move off lines that never run, or say why they can't`() {
+        start()
+        val text = "local record Point\n   x: number\nend\nlocal function f(p: Point): number\n\n   return p.x\nend\n"
+        val result = breakpointLines("cart.tl", text, listOf(5, 2, 4, 6, 7))
+        assertEquals(
+            """[{"message":"line 6 already has a breakpoint"},{"message":"type declaration, no code runs here"},""" +
+                """{"message":"line 6 already has a breakpoint"},{"line":6},{"line":7}]""",
+            result.toString(),
+        )
+    }
+
+    @Test
+    fun `breakpoint lines of a lua file, which is no open document`() {
+        start()
+        val text = "local function price(n)\n   -- net\n   return n * 2\nend\n\nprint(price(1))\n"
+        assertEquals("""[{"line":3},{"line":6}]""", breakpointLines("pricing.lua", text, listOf(2, 5)).toString())
+    }
+
+    @Test
+    fun `breakpoint lines of a text that doesn't parse are null`() {
+        start()
+        assertTrue(breakpointLines("broken.tl", "local x = = 1\n", listOf(1)).isJsonNull)
+    }
+
     // --- hover, definition, type definition ---------------------------------------
 
     @Test
@@ -1125,6 +1152,14 @@ class TealServerTest {
         assertEquals(line, range.getAsJsonObject("start").get("line").asInt)
         assertEquals(start, range.getAsJsonObject("start").get("character").asInt)
         assertEquals(end, range.getAsJsonObject("end").get("character").asInt)
+    }
+
+    private fun breakpointLines(name: String, text: String, lines: List<Int>): JsonElement {
+        val response = request("teal/breakpointLines", mapOf(
+            "uri" to fileUri(File(projectRoot, name)), "text" to text, "lines" to lines,
+        ))
+        assertTrue(!response.has("error"), "unexpected error: $response; stderr:\n$stderr")
+        return response.get("result")
     }
 
     private fun request(method: String, params: Any?): JsonObject {

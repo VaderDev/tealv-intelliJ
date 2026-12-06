@@ -150,6 +150,15 @@ local record lsp
       contentChanges: {TextDocumentContentChangeEvent}
    end
 
+   -- teal/breakpointLines, the server's own request: where breakpoints on
+   -- `lines` (1-based) of a .tl or .lua file stop, given its text as the
+   -- editor has it.
+   record BreakpointLinesParams
+      uri: string
+      text: string
+      lines: {integer}
+   end
+
    severity: {DiagnosticSeverity:integer}
 end
 

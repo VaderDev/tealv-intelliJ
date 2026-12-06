@@ -1,0 +1,58 @@
+ln 5.1 5.2 5.3 5.5 jit | source
+ 1 .. .. .. .. ..  local record Point
+ 2 .. .. .. .. ..     x: number
+ 3 .. .. .. .. ..  
+ 4 .. .. .. .. ..     y: number
+ 5 .. .. .. .. ..  end
+ 6 .. .. .. .. ..  local type Pair = {number, number}
+ 7 .. .. .. .. ..  local enum Color
+ 8 .. .. .. .. ..     "red"
+ 9 .. .. .. .. ..     "green"
+10 .. .. .. .. ..  end
+11 .. .. .. .. ..  
+12 .. .. .. .. ..  -- a comment line
+13 .. .. .. .. ..  local function add(a: number, b: number): number
+14 AF AF AF AF AF     local sum = a + b
+15 .. .. .. .. ..  
+16 .. .. .. .. ..     -- comment inside
+17 AF AF AF AF AF     local unused: number
+18 AF AF AF AF AF     if sum > 10 then
+19 AF AF AF AF AF        sum = sum - 1
+20 .. .. .. .. ..  
+21 AF AF AF AF AF     elseif sum > 5 then
+22 AF AF AF AF AF        sum = sum + 1
+23 .. .. .. .. ..     else
+24 AF AF AF AF AF        sum = sum * 2
+25 .. .. .. .. ..     end
+26 .. .. .. .. ..  
+27 AF AF AF AF AF     for i = 1, 2 do
+28 AF AF AF AF AF        sum = sum + i
+29 .. .. .. .. ..  
+30 .. .. .. .. ..     end
+31 AF AF AF AF AF     local p: Point = {
+32 AF AF AF AF ..        x = 1,
+33 .. .. .. .. ..  
+34 AF AF AF AF ..        y = 2,
+35 .. .. .. .. ..     }
+36 AF AF AF AF AF     local s = "a" ..
+37 AF AF AF AF AF        "b"
+38 AF AF AF AF AF     return sum + p.x
+39 AF AF AF AF AF        + p.y
+40 .. .. .. .. ..  
+41 AF AF AF AF AF  end
+42 .. .. .. .. ..  
+43 .. .. .. .. ..  local function noreturn(c: Color)
+44 AF AF AF AF AF     local x = c
+45 .. .. .. .. ..  
+46 AF AF AF AF AF  end
+47 .. .. .. .. ..  
+48 AF AF AF AF AF  local t = {}
+49 AF AF AF AF AF  function t.method(self: {string:any}): Pair
+50 AF AF AF AF AF     return {1, 2}
+51 AF AF AF AF AF  end
+52 .. .. .. .. ..  
+53 AF AF AF AF AF  local function oneliner(): number return 1 end
+54 .. .. .. .. ..  
+55 AF AF AF AF AF  noreturn("red")
+56 AF AF AF AF AF  print(add(1, 2), add(7, 1), add(30, 0), t.method({}), oneliner())
+57 .. .. .. .. ..  
