@@ -20,6 +20,16 @@ object TealServerScripts {
         TealServerScripts::class.java.getResourceAsStream("$RESOURCE_DIR/$name")
             ?: error("missing server resource $RESOURCE_DIR/$name")
 
+    /** The oldest `tl` the server accepts at startup: the build's pinned version. */
+    val pinnedTlVersion: String by lazy {
+        parseTlPin(resource("tl_pin.lua").bufferedReader().use { it.readText() })
+    }
+
+    /** `return "0.24.8"` -> "0.24.8". */
+    internal fun parseTlPin(source: String): String =
+        Regex(""""([^"]+)"""").find(source)?.groupValues?.get(1)
+            ?: error("no version in $RESOURCE_DIR/tl_pin.lua: $source")
+
     /** Copies every server script into [dir] and returns the entry point, `server.lua`. */
     fun extractTo(dir: File): File {
         dir.mkdirs()

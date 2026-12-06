@@ -68,6 +68,8 @@ abstract class CompileTeal @Inject constructor(private val exec: ExecOperations)
     @get:Input
     abstract val serverFiles: Property<Boolean>
 
+    private val windows = System.getProperty("os.name").startsWith("Windows")
+
     init {
         serverFiles.convention(false)
     }
@@ -101,16 +103,33 @@ abstract class CompileTeal @Inject constructor(private val exec: ExecOperations)
      */
     private fun toolEnvironment(vararg tools: String): Map<String, String> {
         val own = System.getenv()
-        if (tools.all { find(it, own) != null }) return own
+        // No login shell to ask on Windows; the daemon's PATH is all there is.
+        if (windows || tools.all { find(it, own) != null }) return own
         val shell = loginShellEnvironment() ?: return own
         return own + shell.filterKeys { it == "PATH" || it.startsWith("LUA_") }
     }
 
-    private fun find(tool: String, env: Map<String, String>): String? =
-        env["PATH"].orEmpty().split(File.pathSeparator)
-            .map { File(it, tool) }
+    /**
+     * The tool's path on [env]'s PATH. Windows tries each PATHEXT extension:
+     * `lua` -> lua.exe, `cyan` -> cyan.bat (luarocks wrapper).
+     */
+    private fun find(tool: String, env: Map<String, String>): String? {
+        val names = if (windows) {
+            val extensions = variable(env, "PATHEXT")?.split(';')?.filter { it.isNotBlank() }
+            (extensions ?: listOf(".exe", ".bat", ".cmd")).map { tool + it }
+        } else {
+            listOf(tool)
+        }
+        return variable(env, "PATH").orEmpty().split(File.pathSeparator)
+            .flatMap { dir -> names.map { File(dir, it) } }
             .firstOrNull { it.isFile && it.canExecute() }
             ?.absolutePath
+    }
+
+    // Windows variable names are case-insensitive, but the System.getenv() map keeps
+    // the system's spelling ("Path"); only System.getenv(name) ignores case.
+    private fun variable(env: Map<String, String>, name: String): String? =
+        env.entries.firstOrNull { it.key.equals(name, ignoreCase = windows) }?.value
 
     private fun loginShellEnvironment(): Map<String, String>? {
         val shell = System.getenv("SHELL")?.takeIf { it.isNotBlank() } ?: "/bin/zsh"
@@ -126,8 +145,11 @@ abstract class CompileTeal @Inject constructor(private val exec: ExecOperations)
 
     // ProcessBuilder resolves a bare command name against this process's PATH,
     // not the child's, so the tool is resolved against `env` here.
+    // A .bat runs as is: CreateProcess wraps it in cmd.exe itself, an explicit `cmd /c` only adds a quoting layer.
     private fun run(env: Map<String, String>, tool: String, vararg args: String, hint: String): String {
-        val command = listOf(find(tool, env) ?: tool) + args
+        val path = find(tool, env)
+            ?: throw GradleException("`$tool` not found on PATH: $hint, and put the directory luarocks installs commands to on PATH")
+        val command = listOf(path) + args
         val out = ByteArrayOutputStream()
         val result = try {
             exec.exec {
@@ -139,7 +161,7 @@ abstract class CompileTeal @Inject constructor(private val exec: ExecOperations)
                 isIgnoreExitValue = true
             }
         } catch (e: Exception) {
-            throw GradleException("cannot run `$tool`: $hint", e)
+            throw GradleException("cannot run $path: ${e.message}", e)
         }
         if (result.exitValue != 0) {
             throw GradleException("`${(listOf(tool) + args).joinToString(" ")}` failed:\n$out")

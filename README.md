@@ -6,12 +6,10 @@ Language intelligence comes from the Teal server, a small LSP server written in 
 
 ## Prerequisites
 
-- Lua and the `tl` rock, 0.24.8 or newer: for example `brew install lua luarocks`, then `luarocks install tl`. The server refuses to start on an older `tl`. The plugin finds `lua` on `PATH`, or through a login shell when the IDE was launched from the Dock.
-- JDK 17+ to build. The system default JDK may be too new for Gradle/the IntelliJ Platform Gradle Plugin — if so, install one via `brew install openjdk@21` (or similar) and export `JAVA_HOME` before running `./gradlew`:
-
-  ```bash
-  export JAVA_HOME="$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home"
-  ```
+- Lua 5.1 to 5.5 or LuaJIT, and the `tl` rock, 0.24.8 or newer: for example `brew install lua luarocks`, then `luarocks install tl`. `tl` is pure Lua; nothing else is needed (no teal-language-server, no C rocks). The server refuses to start on an older `tl`.
+- Which interpreter runs the server: the one set in Settings | Languages & Frameworks | Teal, or else the first on `PATH` that loads `tl` (`lua`, then `lua5.4`, `lua54` and similar versioned names; `.exe` on Windows). On macOS and Linux a login shell is asked too, for an IDE launched from the Dock. The settings page shows what was found, and a failed start says what was searched.
+- On Windows, if `tl` lives in a separate rock tree (hererocks, `luarocks --tree`), either point the setting at that tree's own `lua.exe`, or expose the tree to your interpreter with `LUA_PATH_5_4` / `LUA_CPATH_5_4` (or the unversioned `LUA_PATH` / `LUA_CPATH`) and restart the IDE.
+- A JDK 17 or newer to run Gradle (`JAVA_HOME` or `java` on `PATH`). The code compiles with a JDK 17 toolchain; Gradle uses an installed one or downloads it on the first build.
 
 ## Build
 
@@ -19,6 +17,8 @@ The Teal server is written in Teal ([src/main/teal/](src/main/teal/), [ADR 0002]
 
 - `lua` with the `tl` rock at the version pinned by `tlVersion` in [gradle.properties](gradle.properties): `luarocks install tl 0.24.8`. The build fails on any other version.
 - `cyan`: `luarocks install cyan`.
+
+On Windows the build looks for `lua.exe` and luarocks' `cyan.bat` wrapper (any `PATHEXT` extension), and uses the environment Gradle runs in as is.
 
 ```bash
 ./gradlew buildPlugin
