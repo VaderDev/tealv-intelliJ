@@ -270,6 +270,13 @@ intellijPlatform {
     }
 }
 
+tasks.buildSearchableOptions {
+    // Only this plugin and its dependencies: the other bundled ones add nothing to its index, just startup
+    // warnings (Kotlin's duplicate registry key, the missing JDK shared index)
+    systemProperty("idea.load.plugins.id", "com.vaderdev.teal")
+    systemProperty("java.util.logging.config.file", layout.projectDirectory.file("gradle/headless-ide-logging.properties").asFile.absolutePath)
+}
+
 kotlin {
     jvmToolchain(17)
 }

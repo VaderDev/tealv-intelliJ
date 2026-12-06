@@ -2,7 +2,7 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-06 (debugging tickets 03 + 04 reviewed and committed).
+Last updated: 2026-12-06 (ticket 09 done and committed; headless IDE warnings gone, confirmed on Windows; next: 07).
 
 ## Next step
 
@@ -21,11 +21,14 @@ Last updated: 2026-12-06 (debugging tickets 03 + 04 reviewed and committed).
    emmy_core (default `127.0.0.1:9966`). Reference host: the user's `teal` repo (`hello --debug`).
    ADR 0001 fifth amendment. Tickets 03 (`download/ToolCache`, also the base for the tl version
    download above) and 04 (`debug/`: adapter, installer, "Teal" run configuration) committed on `main`
-   (unreleased); **debugging works in CLion** (user, 2026-12-06; edge-case results on ticket 04). Next: **08** (blank-line breakpoints never hit; user: must be fixed;
-   grilling, decide A/B/C first), 07 (readable attach errors), 05 (docs), 06 (wait for the host's port,
-   for compound configurations). Teal-only debugging (plain `lua`, plugin-provided emmy_core) comes
+   (unreleased); **debugging works in CLion** (user, 2026-12-06; edge-case results on ticket 04). **09** done
+   (committed on `main`, unreleased): breakpoints on lines that never run move, per the server's
+   `teal/breakpointLines`; user checked it in CLion and on Windows.
+   Next: 07 (readable attach errors), 05 (docs), 06 (wait for the host's port, for compound configurations). Teal-only debugging (plain `lua`, plugin-provided emmy_core) comes
    after; notes in the map.
-3. **Lua without a Lua plugin?** Open question, options A/B/C in `.scratch/debugging/map.md`
+3. **Formatting `.tl`** (user request, 2026-12-06): researched, nothing decided. Options A/B/C and open questions
+   in `.scratch/formatting/map.md` (vendor Cerulean vs. own indent-only formatter in the server).
+4. **Lua without a Lua plugin?** Open question, options A/B/C in `.scratch/debugging/map.md`
    (Not yet specified). Leaning: keep EmmyLua2 for `.lua` editing for now.
 
 ## Known gaps (decided to leave for now)
@@ -34,7 +37,7 @@ Last updated: 2026-12-06 (debugging tickets 03 + 04 reviewed and committed).
   starts from the Dock; the server quietly uses the bundled tl. Workaround: the "tl.lua file" setting.
 - Unexplained: `TealServerConnectionProviderTest` passed on Windows before the LSP line-ending fix
   although it reads the same framing. Look at it if anything framing-related comes back.
-- Container: `buildSearchableOptions` needs fonts (`pacman -S ttf-dejavu`); until then the
+- Container: `buildSearchableOptions` needs fontconfig and fonts (`pacman -S ttf-dejavu`; fails with "Fontconfig head is null"); until then the
   container's gradle-home sets `tealSearchableOptions=false`, so its zips miss the settings-search index.
 
 ## Working notes
