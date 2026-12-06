@@ -15,3 +15,9 @@ IntelliJ colors a TextMate token only by a fixed set of scope prefixes, for exam
 | `enum-block` | the enum's name is `support.type` | `entity.name.type` |
 
 Not changed: field access (`a.b`) stays `variable.other`. No TextMate scope maps to IntelliJ's *Instance field* color, so fields get their color from the Teal server's semantic highlighting.
+
+## `language-configuration.json`
+
+| Rule | Upstream | Here |
+|---|---|---|
+| `increaseIndentPattern` | indents after `function` only at a line's start, after `local`/`global` or after `=`; not after `interface` or an open `(` | also after a `function` opened inside a call (`pcall(function()`, `f(a, function()`), after `interface`, and after a line ending in `(` |

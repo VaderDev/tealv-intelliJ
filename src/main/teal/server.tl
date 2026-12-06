@@ -33,6 +33,7 @@ local uri = require("uri")
 local breakpoints = require("breakpoints")
 local diagnostics = require("diagnostics")
 local features = require("features")
+local format = require("format")
 local semantic = require("semantic")
 local Workspace = require("workspace")
 
@@ -104,6 +105,8 @@ requests["initialize"] = function(params: any): any
          referencesProvider = true,
          implementationProvider = true,
          codeActionProvider = { codeActionKinds = { "quickfix" } },
+         documentFormattingProvider = true,
+         documentRangeFormattingProvider = true,
          semanticTokensProvider = {
             legend = { tokenTypes = semantic.TOKEN_TYPES, tokenModifiers = semantic.TOKEN_MODIFIERS },
             full = true,
@@ -164,6 +167,29 @@ requests["textDocument/semanticTokens/full"] = function(params: any): any
    if not doc then return { data = json.array() } end
    return semantic.full(workspace, doc)
 end
+
+-- Null when the text doesn't parse: there is no structure to indent by.
+local function formatting(params: any): any
+   local p = params as lsp.DocumentFormattingParams
+   local doc = document(p.textDocument)
+   if not doc then return json.null end
+   local options: lsp.FormattingOptions = type(p.options) == "table" and p.options or {}
+   local indent = options.insertSpaces == false and "\t" or (" "):rep(tonumber(options.tabSize) as integer or 4)
+   local formatted = format.text(doc.text, doc.path, indent)
+   if not formatted then return json.null end
+   local first, last: integer, integer
+   if type(p.range) == "table" then
+      local range = p.range
+      first, last = range.start.line + 1, range["end"].line + 1
+      -- A selection of whole lines ends at column 0 of the line after.
+      if range["end"].character == 0 and last > first then last = last - 1 end
+   end
+   local edits = format.edits(doc.text, formatted, first, last)
+   return #edits > 0 and edits or json.array()
+end
+
+requests["textDocument/formatting"] = formatting
+requests["textDocument/rangeFormatting"] = formatting
 
 -- The text comes with the request: a .lua file is no document here, and a
 -- breakpoint must land where the gutter shows it, unsaved edits included.

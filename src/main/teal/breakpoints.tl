@@ -14,6 +14,7 @@
 -- as a value -> `local Cart = {}`), which takes a type check to know.
 
 local tl = require("tl")
+local syntax = require("syntax")
 
 local record breakpoints
    -- Where one requested breakpoint goes: `line` where it stops (may equal the
@@ -27,27 +28,7 @@ end
 local TYPE_DECLARATION = "type declaration, no code runs here"
 local EMPTY_BLOCK = "no code runs in this block"
 
--- The AST fields read here. tl's exported Node is opaque; this mirrors its
--- private Node record. Type nodes carry `typename` instead of `kind`.
-local record Node
-   is {Node}
-   kind: string
-   typename: string
-   y: integer
-   x: integer
-   yend: integer
-   xend: integer
-   body: Node
-   exp: Node
-   var: Node
-   elide_type: boolean
-end
-
--- Fields pointing back up the tree or into types, never walked.
-local SKIP_FIELDS: {string:boolean} = {
-   if_parent = true, fn_owner = true, macrodef = true, expanded = true, expected = true,
-   expected_context = true, known = true, receiver = true, comments = true, unattached_comments = true,
-}
+local type Node = syntax.Node
 
 -- Nodes whose own line holds no code of theirs.
 -- Lists sit on their next token, which may be a line with no code (`return`
@@ -66,11 +47,6 @@ local FUNCTIONS: {string:boolean} = {
 }
 
 local TYPE_DECLARATIONS: {string:boolean} = { local_type = true, global_type = true }
-
-local SCOPE_KEYWORDS: {string:boolean} = { ["local"] = true, global = true }
-local DECLARATION_KEYWORDS: {string:boolean} = {
-   record = true, enum = true, interface = true, type = true, macroexp = true,
-}
 
 -- Generate no code: macro definitions are expanded where used.
 local NO_CODE: {string:boolean} = { local_macroexp = true, macroexp = true, label = true, pragma = true }
@@ -101,8 +77,7 @@ end
 
 local record Model
    tokens: {tl.Token}
-   -- Token index by start position, at[y][x].
-   at: {integer:{integer:integer}}
+   at: syntax.Index
    -- Token index by the position of its last character.
    ending_at: {integer:{integer:integer}}
    -- Innermost block and statement holding each line; no statement for a line
@@ -117,42 +92,6 @@ end
 local function token_last_line(tk: tl.Token): integer
    local _, newlines = tk.tk:gsub("\n", "")
    return tk.y + newlines
-end
-
-local function children(node: Node): {Node}
-   local out: {Node} = {}
-   for key, v in pairs(node as {any:any}) do
-      if v is {any:any} and not SKIP_FIELDS[key as string] then
-         local child = v as Node
-         -- Comments and type nodes have positions too, but no `kind`.
-         if child.typename == nil then table.insert(out, child) end
-      end
-   end
-   return out
-end
-
--- Index of the statement's first token: the smallest token position in its
--- subtree. An assignment's own node sits on its `=`, a call's on its `(`.
-local function first_token(m: Model, node: Node): integer
-   local first: integer
-   local function visit(n: Node)
-      local row = n.kind and m.at[n.y]
-      local i = row and row[n.x]
-      if i and (not first or i < first) then first = i end
-      for _, child in ipairs(children(n)) do visit(child) end
-   end
-   visit(node)
-   if not first then error("no token for a " .. tostring(node.kind) .. " statement at line " .. tostring(node.y), 0) end
-   -- Declarations sit on their name: `local x`, `local record R`, `::l::`.
-   local function before(k: integer): string
-      return m.tokens[first - k] and m.tokens[first - k].tk
-   end
-   if DECLARATION_KEYWORDS[before(1)] and SCOPE_KEYWORDS[before(2)] then
-      first = first - 2
-   elseif SCOPE_KEYWORDS[before(1)] or (node.kind == "label" and before(1) == "::") then
-      first = first - 1
-   end
-   return first
 end
 
 -- A block found inside a statement, built once the statement claimed its
@@ -187,7 +126,7 @@ local function collect(stmt: Stmt, node: Node, in_table: boolean, nested: {Neste
    elseif kind and not NO_OWN_CODE[kind] then
       run(node.y)
    end
-   for _, child in ipairs(children(node)) do collect(stmt, child, in_table, nested) end
+   for _, child in ipairs(syntax.children(node)) do collect(stmt, child, in_table, nested) end
 end
 
 local function build_block(m: Model, node: Node, is_function: boolean, lo: integer, hi: integer): Block
@@ -197,7 +136,7 @@ local function build_block(m: Model, node: Node, is_function: boolean, lo: integ
       m.stmt_of[line] = nil
    end
    local starts: {integer} = {}
-   for k, child in ipairs(node) do starts[k] = first_token(m, child) end
+   for k, child in ipairs(node) do starts[k] = syntax.first_token(m.tokens, m.at, child) end
    local terminator = m.ending_at[node.yend][node.xend]
    for k, child in ipairs(node) do
       local last = (starts[k + 1] or terminator) - 1
@@ -341,7 +280,7 @@ local function emitted_types(text: string, path: string, env: tl.Env): {integer:
          emitted[node.var.y] = emitted[node.var.y] or {}
          emitted[node.var.y][node.var.x] = true
       end
-      for _, child in ipairs(children(node)) do
+      for _, child in ipairs(syntax.children(node)) do
          if not seen[child] then visit(child) end
       end
    end
@@ -360,12 +299,10 @@ function breakpoints.place(text: string, path: string, lines: {integer}, env?: t
    local ast = tl.parse_program(tokens, errs, path, is_lua and "lua" or "tl")
    if #errs > 0 or not ast then return nil end
    local m: Model = {
-      tokens = tokens, at = {}, ending_at = {}, block_of = {}, stmt_of = {},
+      tokens = tokens, at = syntax.index(tokens), ending_at = {}, block_of = {}, stmt_of = {},
       emitted = env and not is_lua and emitted_types(text, path, env) or nil,
    }
    for i, tk in ipairs(tokens) do
-      m.at[tk.y] = m.at[tk.y] or {}
-      m.at[tk.y][tk.x] = i
       local last_x = tk.x + #tk.tk - 1
       m.ending_at[tk.y] = m.ending_at[tk.y] or {}
       m.ending_at[tk.y][last_x] = m.ending_at[tk.y][last_x] or i

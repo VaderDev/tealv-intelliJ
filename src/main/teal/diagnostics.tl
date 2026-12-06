@@ -48,7 +48,7 @@ local function with_search_hint(message: string, workspace: Workspace): string
       names[#names + 1] = dir == workspace.root and "the root" or under_root and dir:sub(#workspace.root + 2) or dir
    end
    return message .. " (project folders searched: " .. table.concat(names, ", ")
-      .. "; add others to include_dir in tlconfig.lua)"
+         .. "; add others to include_dir in tlconfig.lua)"
 end
 
 function diagnostics.from_check(check: Workspace.Check, path: string, workspace: Workspace): {lsp.Diagnostic}

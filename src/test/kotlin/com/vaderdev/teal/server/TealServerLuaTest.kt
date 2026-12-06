@@ -30,6 +30,9 @@ class TealServerLuaTest {
     @Test
     fun `breakpoints module, cross-checked against this Lua's line info`() = runLuaTest("breakpoints_test.lua")
 
+    @Test
+    fun `format module`() = runLuaTest("format_test.lua")
+
     private fun runLuaTest(name: String) {
         val result = TealLuaRuntime.resolve()
         assumeTrue(result is TealLuaRuntime.Result.Found, "no usable lua here ($result); skipping")

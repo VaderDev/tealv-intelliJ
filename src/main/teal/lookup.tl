@@ -266,7 +266,7 @@ function lookup.field_declaration(tokens: {Token}, y: integer, x: integer, name:
       elseif opens_block(tokens, j) then
          depth = depth + 1
       elseif depth == 1 and brackets == 0 and tk.tk == name and tk.kind == "identifier"
-         and before_annotation(tokens, j) then
+            and before_annotation(tokens, j) then
          return j
       end
    end

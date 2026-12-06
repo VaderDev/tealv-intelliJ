@@ -1,5 +1,5 @@
 Label: wayfinder:map
-Status: researching (2026-12-06; nothing decided yet)
+Status: done (2026-12-06; specified in [spec.md](spec.md))
 
 ## Destination
 
@@ -45,6 +45,11 @@ like every other feature (ADR 0001): no PSI, no IntelliJ formatting model of our
   (`end`, `until`, `}`, Enter) and follows the IDE's tab settings. Doesn't fix spacing or wrap lines.
 - C: B now, A later as an opt-in "full reformat" once Cerulean has been probed on real code.
 - Either way: the `indentationRules` fix is a cheap, separate edit (row in `CHANGES-vscode-teal.md`).
+
+## Decisions so far
+
+- [Spec](spec.md) (2026-12-06, user's choice): option B plus spacing rules (binary operators and `=`, commas,
+  parentheses), in the server's own `format.tl`. Cerulean stays unprobed and unused.
 
 ## Fog
 

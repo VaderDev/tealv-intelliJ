@@ -2,7 +2,7 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-06 (ticket 09 done and committed; headless IDE warnings gone, confirmed on Windows; next: 07).
+Last updated: 2026-12-06 (formatting `.tl` committed; IDE testing taken as passed until the user says otherwise).
 
 ## Next step
 
@@ -26,8 +26,9 @@ Last updated: 2026-12-06 (ticket 09 done and committed; headless IDE warnings go
    `teal/breakpointLines`; user checked it in CLion and on Windows.
    Next: 07 (readable attach errors), 05 (docs), 06 (wait for the host's port, for compound configurations). Teal-only debugging (plain `lua`, plugin-provided emmy_core) comes
    after; notes in the map.
-3. **Formatting `.tl`** (user request, 2026-12-06): researched, nothing decided. Options A/B/C and open questions
-   in `.scratch/formatting/map.md` (vendor Cerulean vs. own indent-only formatter in the server).
+3. **Formatting `.tl`** done (committed on `main`, unreleased): Reformat Code (file, selection) from the
+   server's `format.tl`; rules in `.scratch/formatting/spec.md`. User tested the first round in the IDE; the
+   later rules (colons, braces, calls, wrapped lines at +2) are taken as passed until they report a problem.
 4. **Lua without a Lua plugin?** Open question, options A/B/C in `.scratch/debugging/map.md`
    (Not yet specified). Leaning: keep EmmyLua2 for `.lua` editing for now.
 5. **Doc comments in hover** (user report, 2026-12-06: they never show): planned in

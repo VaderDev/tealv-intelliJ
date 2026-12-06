@@ -267,6 +267,48 @@ class TealServerTest {
         assertTrue(breakpointLines("broken.tl", "local x = = 1\n", listOf(1)).isJsonNull)
     }
 
+    // --- formatting ----------------------------------------------------------------
+
+    @Test
+    fun `initialize advertises formatting of documents and ranges`() {
+        val capabilities = start().getAsJsonObject("result").getAsJsonObject("capabilities")
+        assertTrue(capabilities.get("documentFormattingProvider").asBoolean)
+        assertTrue(capabilities.get("documentRangeFormattingProvider").asBoolean)
+    }
+
+    @Test
+    fun `formatting indents with the editor's settings and fixes spacing`() {
+        start()
+        val text = "local function f(a ,b)\nif a>b then\nreturn a\nend\nreturn f( b,a )\nend\n"
+        val uri = open("f.tl", text)
+        val expected = "local function f(a, b)\n\tif a > b then\n\t\treturn a\n\tend\n\treturn f(b, a)\nend\n"
+        assertEquals(expected, applyEdits(text, formatting(uri, insertSpaces = false)))
+        assertEquals(
+            expected.replace("\t", "  "),
+            applyEdits(text, formatting(uri, tabSize = 2)),
+        )
+    }
+
+    @Test
+    fun `range formatting changes only the selected lines`() {
+        start()
+        val text = "local a=1\nlocal b=2\nlocal c=3\n"
+        val uri = open("r.tl", text)
+        // Whole lines 2 and 3 selected: the selection ends at column 0 of line 4.
+        val edits = formatting(uri, range = listOf(1, 0, 3, 0))
+        assertEquals("local a=1\nlocal b = 2\nlocal c = 3\n", applyEdits(text, edits))
+    }
+
+    @Test
+    fun `formatting a text that doesn't parse is null`() {
+        start()
+        val uri = open("broken.tl", "local x = = 1\n")
+        val response = request("textDocument/formatting", mapOf(
+            "textDocument" to mapOf("uri" to uri), "options" to mapOf("tabSize" to 3, "insertSpaces" to true),
+        ))
+        assertTrue(response.get("result").isJsonNull, "expected null, got $response")
+    }
+
     // --- hover, definition, type definition ---------------------------------------
 
     @Test
@@ -1160,6 +1202,37 @@ class TealServerTest {
         ))
         assertTrue(!response.has("error"), "unexpected error: $response; stderr:\n$stderr")
         return response.get("result")
+    }
+
+    /** [range] as start line, start character, end line, end character. */
+    private fun formatting(uri: String, tabSize: Int = 3, insertSpaces: Boolean = true, range: List<Int>? = null): JsonArray {
+        val params = mutableMapOf<String, Any>(
+            "textDocument" to mapOf("uri" to uri),
+            "options" to mapOf("tabSize" to tabSize, "insertSpaces" to insertSpaces),
+        )
+        val method = if (range == null) "textDocument/formatting" else "textDocument/rangeFormatting"
+        if (range != null) {
+            params["range"] = mapOf(
+                "start" to mapOf("line" to range[0], "character" to range[1]),
+                "end" to mapOf("line" to range[2], "character" to range[3]),
+            )
+        }
+        val response = request(method, params)
+        assertTrue(response.get("result")?.isJsonArray == true, "expected edits, got $response; stderr:\n$stderr")
+        return response.getAsJsonArray("result")
+    }
+
+    /** Applies LSP text edits, which never overlap, last first so earlier positions stay valid. */
+    private fun applyEdits(text: String, edits: JsonArray): String {
+        val lineStarts = listOf(0) + text.indices.filter { text[it] == '\n' }.map { it + 1 }
+        fun offset(position: JsonObject) = lineStarts[position.get("line").asInt] + position.get("character").asInt
+        val sorted = edits.map { it.asJsonObject }.sortedByDescending { offset(it.getAsJsonObject("range").getAsJsonObject("start")) }
+        val out = StringBuilder(text)
+        for (edit in sorted) {
+            val range = edit.getAsJsonObject("range")
+            out.replace(offset(range.getAsJsonObject("start")), offset(range.getAsJsonObject("end")), edit.get("newText").asString)
+        }
+        return out.toString()
     }
 
     private fun request(method: String, params: Any?): JsonObject {

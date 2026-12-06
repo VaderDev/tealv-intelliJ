@@ -150,6 +150,19 @@ local record lsp
       contentChanges: {TextDocumentContentChangeEvent}
    end
 
+   -- The editor's indent settings for the file.
+   record FormattingOptions
+      tabSize: integer
+      insertSpaces: boolean
+   end
+
+   -- textDocument/formatting, and textDocument/rangeFormatting with `range`.
+   record DocumentFormattingParams
+      textDocument: TextDocumentIdentifier
+      options: FormattingOptions
+      range: Range
+   end
+
    -- teal/breakpointLines, the server's own request: where breakpoints on
    -- `lines` (1-based) of a .tl or .lua file stop, given its text as the
    -- editor has it.

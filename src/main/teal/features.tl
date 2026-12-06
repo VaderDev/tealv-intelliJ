@@ -269,13 +269,13 @@ local function occurrences(workspace: Workspace, doc: Document, position: lsp.Po
          if tk.kind == "identifier" and tk.tk == name then
             local loc = definition_at(workspace, d, tr, d.check.tokens, k)
             if loc and loc.uri == target.uri
-               and loc.range.start.line == target.range.start.line
-               and loc.range.start.character == target.range.start.character then
+                  and loc.range.start.line == target.range.start.line
+                  and loc.range.start.character == target.range.start.character then
                out[#out + 1] = {
                   doc = d,
                   index = k,
                   declaration = loc.uri == d.uri
-                     and loc.range.start.line == tk.y - 1 and loc.range.start.character == tk.x - 1,
+                        and loc.range.start.line == tk.y - 1 and loc.range.start.character == tk.x - 1,
                }
             end
          end

@@ -156,7 +156,7 @@ local function declared_function(tokens: {Token}, i: integer): TokenType
    if not nxt or (nxt.tk ~= "(" and nxt.tk ~= "<") then return nil end
    local j = i - 1
    while tokens[j] and (tokens[j].tk == "." or tokens[j].tk == ":")
-      and tokens[j - 1] and tokens[j - 1].kind == "identifier" do
+         and tokens[j - 1] and tokens[j - 1].kind == "identifier" do
       j = j - 2
    end
    if not tokens[j] or tokens[j].tk ~= "function" then return nil end
@@ -221,7 +221,7 @@ function Classifier:type_reference(i: integer): TokenType, integer
    local tokens = self.tokens
    local last = i
    while tokens[last + 1] and tokens[last + 1].tk == "." and tokens[last + 2]
-      and tokens[last + 2].kind == "identifier" do
+         and tokens[last + 2].kind == "identifier" do
       last = last + 2
       self.chain[last] = "class"
    end
