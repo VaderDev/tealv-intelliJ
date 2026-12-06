@@ -49,6 +49,14 @@ local record lsp
       label: string
       kind: integer -- CompletionItemKind
       detail: string
+      documentation: MarkupContent -- filled in by completionItem/resolve
+      data: CompletionData
+   end
+
+   -- Where a completion item's symbol was declared, for completionItem/resolve.
+   record CompletionData
+      path: string
+      line: integer -- tl's, 1-based
    end
 
    record ParameterInformation

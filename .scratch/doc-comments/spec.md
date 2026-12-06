@@ -1,6 +1,6 @@
 # Spec: doc comments in hover and completion
 
-Status: ready for a build session (01-03); 04 waits on the user confirming its tag set.
+Status: done (all issues resolved).
 Glossary in [CONTEXT.md](../../CONTEXT.md) (**Teal server**); adds **doc comment** (see Decisions).
 
 ## Problem

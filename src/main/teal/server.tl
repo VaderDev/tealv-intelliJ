@@ -100,7 +100,7 @@ requests["initialize"] = function(params: any): any
          hoverProvider = true,
          definitionProvider = true,
          typeDefinitionProvider = true,
-         completionProvider = { triggerCharacters = { ".", ":" } },
+         completionProvider = { triggerCharacters = { ".", ":" }, resolveProvider = true },
          signatureHelpProvider = { triggerCharacters = { "(", "," } },
          referencesProvider = true,
          implementationProvider = true,
@@ -146,6 +146,11 @@ requests["textDocument/typeDefinition"] = positional(features.type_definition)
 requests["textDocument/implementation"] = positional(features.implementation)
 requests["textDocument/completion"] = positional(features.completion)
 requests["textDocument/signatureHelp"] = positional(features.signature_help)
+
+requests["completionItem/resolve"] = function(params: any): any
+   if type(params) ~= "table" then return json.null end
+   return features.resolve_completion(workspace, params as lsp.CompletionItem)
+end
 
 requests["textDocument/references"] = function(params: any): any
    local p = params as lsp.ReferenceParams

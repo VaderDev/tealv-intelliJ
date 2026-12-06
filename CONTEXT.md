@@ -23,7 +23,7 @@ An existing third-party Language Server Protocol implementation for Teal ([teal-
 _Avoid_: "the server" (now means the [Teal server](#teal-server)).
 
 **Teal server**
-This project's own LSP server, written in Teal on top of the `tl` library, with no other dependency. It ships inside the companion plugin as Lua compiled from that Teal source, and runs with the user's `lua` interpreter. It provides all of the plugin's language intelligence: diagnostics, hover, go-to-definition (including [require targets](#require-target)), type definition, completion, signature help, Find Usages, Go to Implementation, the [missing-require quick fix](#missing-require-quick-fix), [semantic highlighting](#semantic-highlighting), Reformat Code (indentation and spacing, never moving code between lines), and for the debugger, where a breakpoint on a line that never runs stops instead (`.lua` files too).
+This project's own LSP server, written in Teal on top of the `tl` library, with no other dependency. It ships inside the companion plugin as Lua compiled from that Teal source, and runs with the user's `lua` interpreter. It provides all of the plugin's language intelligence: diagnostics, hover with [doc comments](#doc-comment), go-to-definition (including [require targets](#require-target)), type definition, completion, signature help, Find Usages, Go to Implementation, the [missing-require quick fix](#missing-require-quick-fix), [semantic highlighting](#semantic-highlighting), Reformat Code (indentation and spacing, never moving code between lines), and for the debugger, where a breakpoint on a line that never runs stops instead (`.lua` files too).
 _Avoid_: "teal-language-server" (the third-party server it replaced), "the LSP" (a protocol, not a program).
 
 **workspace**
@@ -83,6 +83,10 @@ _Avoid_: "implementation" (that's the method body), "prototype".
 **method body**
 The code that gives a function-typed field its behavior, written outside the record: `function Session:replyStrokes(...)`, `function Session.new(...)`, or an assignment like `love.mousepressed = function(...) end`. Usually one per field, though a field can be given several (`love.mousepressed = function` assigned in two places); Go to Implementation leads to them, and Find Usages lists them alongside the calls.
 _Avoid_: "implementation" alone (clashes with IntelliJ's Go to Implementation and Gradle's `implementation`), "definition" (that's the field declaration).
+
+**doc comment**
+The comments documenting a declaration: those directly above its line (consecutive line comments, or one long comment `--[[ ]]`; a blank line cuts them off), then the one trailing that line (`x: number -- grows right`). Any comment spelling counts (`--`, `---`, `--!`). Its text is markdown, with Doxygen-style commands (`@param x ...`, `\return ...`, `\c word`) rendered. Hover shows it under the type, and the completion popup beside the item; both read it where Go to Definition lands.
+_Avoid_: "docstring" (Python's, a string value), "LDoc comment" (LDoc's own `---` dialect, not what is parsed).
 
 **host application**
 A program that embeds Lua and runs Teal in it, e.g. a C++ app with its own module loader that compiles `.tl` files with the `tl` library at load time. Debugging attaches to it: the host links [emmy_core](#emmy_core), listens on a TCP port (9966 by convention) and waits for the debugger.

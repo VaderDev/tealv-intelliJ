@@ -240,7 +240,7 @@ end
 
 -- Tokens of any file: an open document's current ones, or the file as it is
 -- on disk (lexed once per env, like the modules tl caches in it).
-function Workspace:tokens_of(file: string, from_doc: Workspace.Document): {Token}
+function Workspace:tokens_of(file: string, from_doc?: Workspace.Document): {Token}
    local path = self:absolute(file, from_doc)
    local doc = path and self:document_at(path)
    if doc then return doc.check and doc.check.tokens end

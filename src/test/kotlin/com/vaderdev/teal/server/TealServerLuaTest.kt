@@ -33,6 +33,9 @@ class TealServerLuaTest {
     @Test
     fun `format module`() = runLuaTest("format_test.lua")
 
+    @Test
+    fun `doc comments and their Doxygen markdown`() = runLuaTest("docs_test.lua")
+
     private fun runLuaTest(name: String) {
         val result = TealLuaRuntime.resolve()
         assumeTrue(result is TealLuaRuntime.Result.Found, "no usable lua here ($result); skipping")

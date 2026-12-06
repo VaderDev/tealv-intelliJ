@@ -1,5 +1,5 @@
 Type: task
-Status: needs-info
+Status: resolved
 Blocked by: 01
 
 ## What
@@ -8,7 +8,7 @@ Blocked by: 01
 raw lines (which markdown would otherwise run into one paragraph). Applies everywhere a doc
 shows (hover, completion). See [spec.md](../spec.md).
 
-Proposed set (**user to confirm**; anything not listed stays as written):
+The set (confirmed by the user, 2026-12-06; anything not listed stays as written):
 
 - Both spellings: `@cmd` and `\cmd`.
 - Block commands, only at the start of a comment line; text runs on over the following lines
@@ -62,3 +62,10 @@ IDE (user): how LSP4IJ renders the sections in hover and the completion popup.
 - Existing `TealServerTest` cases unchanged.
 
 ## Comments
+
+**2026-12-06: implemented** (branch `doc-comments`) as listed, in `docs.markdown`.
+- Sections carry a `Place` (deprecated / section / paragraph / trailer); `@retval` joins Returns with its value
+  as the name. A comment's own markdown fences pass through untouched (no commands inside).
+- Verified: `docs_test.tl` markdown cases (every command, continuation, blank line ending a command, code
+  blocks, inline commands, emails, unknown commands) and a hover case; flexmark render checked as in 02.
+- Not tried in the IDE yet.

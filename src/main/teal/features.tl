@@ -2,11 +2,14 @@
 -- definition, completion, signature help, Find Usages and Go to
 -- Implementation (the last two search the whole workspace). Each takes the workspace, the
 -- document and an LSP position (0-based line, character) and returns the
--- LSP result, or nil for "nothing here".
+-- LSP result, or nil for "nothing here"; resolve_completion takes the item
+-- instead. Hover and completion items carry the declaration's doc comment
+-- (docs.lua), read wherever Go to Definition lands.
 
 local tl = require("tl")
 local json = require("json")
 local lsp = require("lsp")
+local docs = require("docs")
 local lookup = require("lookup")
 local requires = require("requires")
 local type Workspace = require("workspace")
@@ -147,19 +150,48 @@ local function identifier_at(doc: Document, position: lsp.Position): {Token}, in
    return check.tokens, i
 end
 
-function features.hover(workspace: Workspace, doc: Document, position: lsp.Position): lsp.Hover
-   local tokens, i = identifier_at(doc, position)
-   if not tokens then return nil end
-   local tr = workspace:type_report()
-   local id = lookup.type_at_token(tr, doc.path, tokens, i)
-   local method_access = lookup.is_member_op(tokens, i - 1) and tokens[i - 1].tk == ":"
-   local text = id and hover_text(workspace, doc, tr, tokens[i].tk, id, method_access)
-   if not text then return nil end
-   return { contents = { kind = "markdown", value = text }, range = token_range(tokens[i]) }
+-- Where a symbol was declared: an absolute path and tl position. The file
+-- may not exist (tl's own `stdlib.d.tl`); `workspace:location` checks that.
+local record Site
+   path: string
+   y: integer
+   x: integer
+   own: boolean -- false when only the record holding a field was found
 end
 
--- Where the identifier at tokens[i] was declared, as an LSP Location, or nil.
-local function definition_at(workspace: Workspace, doc: Document, tr: TypeReport, tokens: {Token}, i: integer): lsp.Location
+local function site(workspace: Workspace, doc: Document, file: string, y: integer, x: integer, own?: boolean): Site
+   local path = y and x and workspace:absolute(file, doc)
+   if not path then return nil end
+   return { path = path, y = y, x = x, own = own ~= false }
+end
+
+-- Where field `name` of the type `owner_id` was declared: its name in the
+-- record body when the record declares it there, else where its type was
+-- created (`x: Point`, `f: function()`, `function M.f()`). nil for a name
+-- that isn't a field, or one whose type has no position (`x: number` outside
+-- a record body).
+local function field_site(workspace: Workspace, doc: Document, tr: TypeReport, owner_id: integer, name: string): Site
+   local fields = lookup.fields_of(tr, owner_id)
+   local field = fields and tr.types[fields[name] or -1]
+   if not field then return nil end
+   local owner = lookup.resolve(tr, owner_id)
+   local rtokens = owner and owner.file and workspace:tokens_of(owner.file, doc)
+   local j = rtokens and lookup.field_declaration(rtokens, owner.y, owner.x, name)
+   if j then return site(workspace, doc, owner.file, rtokens[j].y, rtokens[j].x) end
+   return site(workspace, doc, field.file, field.y, field.x)
+end
+
+-- Where a named type or a value of type `id` was declared. A named type is a
+-- reference whose own position is wherever it was used, so it is followed to
+-- the declaration.
+local function type_site(workspace: Workspace, doc: Document, tr: TypeReport, id: integer): Site
+   local t = tr.types[id or -1]
+   if t and t.ref then t = lookup.resolve(tr, t.ref) end
+   return t and site(workspace, doc, t.file, t.y, t.x)
+end
+
+-- Where the identifier at tokens[i] was declared, or nil.
+local function declaration_site(workspace: Workspace, doc: Document, tr: TypeReport, tokens: {Token}, i: integer): Site
    local tk = tokens[i]
    local member = lookup.is_member_op(tokens, i - 1)
    local parent = member and tokens[i - 2] and tokens[i - 2].kind == "identifier" and i - 2
@@ -167,7 +199,7 @@ local function definition_at(workspace: Workspace, doc: Document, tr: TypeReport
    -- A field declaration's name (`x: T` in a record body) is its own
    -- definition, so Cmd+click on it shows its usages.
    if not member and lookup.field_declaration_owner(tokens, i) then
-      return workspace:location(doc.path, tk.y, tk.x, doc)
+      return site(workspace, doc, doc.path, tk.y, tk.x)
    end
 
    if not member then
@@ -177,45 +209,60 @@ local function definition_at(workspace: Workspace, doc: Document, tr: TypeReport
          local d = lookup.token_at(tokens, dy, dx)
          while d and tokens[d].y == dy and tokens[d].tk ~= tk.tk do d = d + 1 end
          if d and tokens[d] and tokens[d].y == dy then dx = tokens[d].x end
-         return workspace:location(doc.path, dy, dx, doc)
+         return site(workspace, doc, doc.path, dy, dx)
       end
    end
 
    if parent then
-      -- A member of a named value: the field's type in the parent's type was
-      -- created where the field was declared (`x: Point`, `f: function()`,
-      -- `function M.f()`). tl's type at the `.` itself won't do: on the left
-      -- of an assignment it is the assigned value's type.
+      -- A member of a named value, through the parent's type. tl's type at
+      -- the `.` itself won't do: on the left of an assignment it is the
+      -- assigned value's type.
       local parent_id = lookup.type_at_token(tr, doc.path, tokens, parent)
       local fields = lookup.fields_of(tr, parent_id)
-      local field = fields and tr.types[fields[tk.tk] or -1]
-      local record = lookup.resolve(tr, parent_id)
-      -- The field's name in the record body, when the record declares it
-      -- there (not `function M.f()` adding to `local M = {}`).
-      local rtokens = field and record and record.file and workspace:tokens_of(record.file, doc)
-      local j = rtokens and lookup.field_declaration(rtokens, record.y, record.x, tk.tk)
-      local loc = j and workspace:location(record.file, rtokens[j].y, rtokens[j].x, doc)
-      if loc then return loc end
-      loc = field and workspace:location(field.file, field.y, field.x, doc)
-      if loc then return loc end
-      -- Not a known field yet (`function M.f()` adding to `local M = {}`):
-      -- tl's type at the `.` is then the value being declared.
-      if not field then
+      local found: Site
+      if fields and fields[tk.tk] then
+         found = field_site(workspace, doc, tr, parent_id, tk.tk)
+      else
+         -- Not a known field yet (`function M.f()` adding to `local M = {}`):
+         -- tl's type at the `.` is then the value being declared.
          local t = tr.types[lookup.type_at_token(tr, doc.path, tokens, i) or -1]
-         loc = t and not t.ref and workspace:location(t.file, t.y, t.x, doc)
-         if loc then return loc end
+         found = t and not t.ref and site(workspace, doc, t.file, t.y, t.x)
       end
-      -- A field of a type with no position of its own (`x: number`): go to
-      -- the record it belongs to.
-      return record and workspace:location(record.file, record.y, record.x, doc)
+      if found then return found end
+      -- A field of a type with no position of its own (`x: number`): the
+      -- record it belongs to.
+      local record = lookup.resolve(tr, parent_id)
+      return record and site(workspace, doc, record.file, record.y, record.x, false)
    end
 
-   -- A global, a type name, or a member of an unnamed value (`f().x`): go
-   -- where its type was declared. A named type is a reference whose own
-   -- position is wherever it was used, so follow it to the declaration.
-   local t = tr.types[lookup.type_at_token(tr, doc.path, tokens, i) or -1]
-   if t and t.ref then t = lookup.resolve(tr, t.ref) end
-   return t and workspace:location(t.file, t.y, t.x, doc)
+   -- A global, a type name, or a member of an unnamed value (`f().x`): where
+   -- its type was declared.
+   return type_site(workspace, doc, tr, lookup.type_at_token(tr, doc.path, tokens, i))
+end
+
+-- Where the identifier at tokens[i] was declared, as an LSP Location, or nil.
+local function definition_at(workspace: Workspace, doc: Document, tr: TypeReport, tokens: {Token}, i: integer): lsp.Location
+   local s = declaration_site(workspace, doc, tr, tokens, i)
+   return s and workspace:location(s.path, s.y, s.x, doc)
+end
+
+-- The rendered doc comment at a declaration, or nil.
+local function doc_comment(workspace: Workspace, s: Site): string
+   return s and s.own and docs.at(workspace:tokens_of(s.path), s.y)
+end
+
+-- The type, as Teal, then the declaration's doc comment.
+function features.hover(workspace: Workspace, doc: Document, position: lsp.Position): lsp.Hover
+   local tokens, i = identifier_at(doc, position)
+   if not tokens then return nil end
+   local tr = workspace:type_report()
+   local id = lookup.type_at_token(tr, doc.path, tokens, i)
+   local method_access = lookup.is_member_op(tokens, i - 1) and tokens[i - 1].tk == ":"
+   local text = id and hover_text(workspace, doc, tr, tokens[i].tk, id, method_access)
+   if not text then return nil end
+   local comment = doc_comment(workspace, declaration_site(workspace, doc, tr, tokens, i))
+   if comment then text = text .. "\n\n---\n\n" .. comment end
+   return { contents = { kind = "markdown", value = text }, range = token_range(tokens[i]) }
 end
 
 function features.definition(workspace: Workspace, doc: Document, position: lsp.Position): lsp.Location
@@ -373,7 +420,8 @@ function features.type_definition(workspace: Workspace, doc: Document, position:
    return t and workspace:location(t.file, t.y, t.x, doc)
 end
 
-local function completion_item(tr: TypeReport, name: string, id: integer, method_call: boolean, in_scope: boolean): lsp.CompletionItem
+-- `declared`, where the symbol was declared, lets completionItem/resolve find its doc comment.
+local function completion_item(tr: TypeReport, name: string, id: integer, method_call: boolean, in_scope: boolean, declared: Site): lsp.CompletionItem
    local t = lookup.resolve(tr, id)
    local kind = in_scope and KIND.variable or KIND.field
    if t then
@@ -385,7 +433,9 @@ local function completion_item(tr: TypeReport, name: string, id: integer, method
          kind = KIND.enum
       end
    end
-   return { label = name, kind = kind, detail = type_str(tr, id) }
+   local data: lsp.CompletionData
+   if declared and declared.own then data = { path = declared.path, line = declared.y } end
+   return { label = name, kind = kind, detail = type_str(tr, id), data = data }
 end
 
 function features.completion(workspace: Workspace, doc: Document, position: lsp.Position): {lsp.CompletionItem}
@@ -410,28 +460,46 @@ function features.completion(workspace: Workspace, doc: Document, position: lsp.
    if op and (op.tk == "." or op.tk == ":") then
       local object = tokens[i - 1]
       if not object or object.kind ~= "identifier" then return items end
-      local fields = lookup.fields_of(tr, lookup.type_at_token(tr, doc.path, tokens, i - 1))
+      local owner = lookup.type_at_token(tr, doc.path, tokens, i - 1)
+      local fields = lookup.fields_of(tr, owner)
       local method_call = op.tk == ":"
       for _, name in ipairs(sorted_keys(fields or {})) do
          local t = lookup.resolve(tr, fields[name])
          if not method_call or (t and (t.t == codes.FUNCTION or t.t == codes.POLY)) then
-            items[#items + 1] = completion_item(tr, name, fields[name], method_call, false)
+            local declared = field_site(workspace, doc, tr, owner, name)
+            items[#items + 1] = completion_item(tr, name, fields[name], method_call, false, declared)
          end
       end
       if op.tk == "." or #items > 0 then return items end
    end
 
    local seen: {string:boolean} = { ["..."] = true } -- the chunk's varargs, not a name
+   local declared = lookup.visible_declarations(tr, doc.path, y, x)
    for name, id in pairs(tl.symbols_in_scope(tr, y, x, doc.path)) do
       if not seen[name] then
          seen[name] = true
-         items[#items + 1] = completion_item(tr, name, id, false, true)
+         local at = declared[name]
+         local s = at and site(workspace, doc, doc.path, at[1], at[2])
+         items[#items + 1] = completion_item(tr, name, id, false, true, s)
       end
    end
    for name, id in pairs(tr.globals) do
-      if not seen[name] then items[#items + 1] = completion_item(tr, name, id, false, true) end
+      if not seen[name] then
+         items[#items + 1] = completion_item(tr, name, id, false, true, type_site(workspace, doc, tr, id))
+      end
    end
    return items
+end
+
+-- completionItem/resolve: the item's doc comment, from the declaration its
+-- `data` names. The item comes back from the client, so its shape is checked.
+function features.resolve_completion(workspace: Workspace, item: lsp.CompletionItem): lsp.CompletionItem
+   local data = item.data
+   if type(data) == "table" and type(data.path) == "string" and type(data.line) == "number" then
+      local text = docs.at(workspace:tokens_of(data.path), data.line)
+      if text then item.documentation = { kind = "markdown", value = text } end
+   end
+   return item
 end
 
 -- The call the cursor is inside: scans left for an unclosed `(`, counting

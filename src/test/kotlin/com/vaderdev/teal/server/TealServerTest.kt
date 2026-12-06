@@ -426,6 +426,64 @@ class TealServerTest {
         assertTrue("upper" !in labels, "tl gives empty tables and strings the same typecode; got: $labels")
     }
 
+    // --- doc comments ---------------------------------------------------------------
+
+    @Test
+    fun `hover shows the doc comment under the signature, Doxygen tags rendered`() {
+        val uri = startWithDocs()
+        val hover = hoverText(uri, line = 22, character = 23) // add(1, 2)
+        assertTrue(hover.contains(
+            "function add(a: number, b: number): number\n```\n\n---\n\nAdds two numbers.\n\n**Params:**\n- `a` - the first",
+        ), "got: $hover")
+        assertTrue(hoverText(uri, line = 2, character = 15).contains("Adds two numbers."), "on the declaration itself")
+    }
+
+    @Test
+    fun `hover on a field shows its comments, and a trailing one stays on its own field`() {
+        val uri = startWithDocs()
+        assertTrue(hoverText(uri, line = 26, character = 8).endsWith("Horizontal.\n\ngrows right"), "p.x")
+        assertEquals("```teal\ny: number\n```", hoverText(uri, line = 26, character = 13), "p.y has no doc")
+    }
+
+    @Test
+    fun `hover on a method call shows the field's doc, on a method body's call the body's`() {
+        val uri = startWithDocs()
+        assertTrue(hoverText(uri, line = 24, character = 2).endsWith("Steps the counter."), "c:step()")
+        assertTrue(hoverText(uri, line = 25, character = 2).endsWith("Goes."), "M.go()")
+    }
+
+    @Test
+    fun `hover reads the doc from a module that isn't open`() {
+        val uri = startWithDocs()
+        assertTrue(hoverText(uri, line = 22, character = 42).endsWith("Doubles `n`."), "lib.double")
+    }
+
+    @Test
+    fun `completion items resolve to their doc comment`() {
+        val uri = startWithDocs()
+        change(uri, DOCS_MAIN + "p.", version = 2)
+        diagnosticsFor(uri)
+        val fields = at("textDocument/completion", uri, line = 27, character = 2).asJsonArray
+            .associateBy { it.asJsonObject.get("label").asString }
+        assertEquals("Horizontal.\n\ngrows right", documentation(resolve(fields.getValue("x").asJsonObject)))
+        assertEquals(null, documentation(resolve(fields.getValue("y").asJsonObject)))
+
+        change(uri, DOCS_MAIN + "ad", version = 3)
+        diagnosticsFor(uri)
+        val names = at("textDocument/completion", uri, line = 27, character = 2).asJsonArray
+            .associateBy { it.asJsonObject.get("label").asString }
+        assertEquals("Adds two numbers.\n\n**Params:**\n- `a` - the first", documentation(resolve(names.getValue("add").asJsonObject)))
+        val print = resolve(names.getValue("print").asJsonObject)
+        assertEquals(null, documentation(print), "the standard library has no doc to read")
+        assertEquals("print", print.get("label").asString, "the item comes back whole")
+    }
+
+    @Test
+    fun `completion items are resolvable`() {
+        val capabilities = start().getAsJsonObject("result").getAsJsonObject("capabilities")
+        assertTrue(capabilities.getAsJsonObject("completionProvider").get("resolveProvider").asBoolean)
+    }
+
     // --- completion, signature help ------------------------------------------------
 
     @Test
@@ -1026,6 +1084,46 @@ class TealServerTest {
             local s = "hi"
             print(p.x, s:upper())
         """.trimIndent() + "\n"
+
+        /** Lines 22 to 26 use what 0 to 19 declare. */
+        val DOCS_MAIN = """
+            -- Adds two numbers.
+            -- @param a the first
+            local function add(a: number, b: number): number
+               return a + b
+            end
+
+            local record Point
+               -- Horizontal.
+               x: number -- grows right
+               y: number
+            end
+
+            local record Counter
+               --- Steps the counter.
+               step: function(self: Counter)
+            end
+
+            local M = {}
+            --- Goes.
+            function M.go() end
+
+            local lib = require("lib")
+            local p: Point = { x = add(1, 2), y = lib.double(2) }
+            local c: Counter = {}
+            c:step()
+            M.go()
+            print(p.x, p.y)
+        """.trimIndent() + "\n"
+
+        val DOCS_LIB = """
+            local M = {}
+            --- Doubles \c n.
+            function M.double(n: integer): integer
+               return n * 2
+            end
+            return M
+        """.trimIndent() + "\n"
     }
 
     private val PLAYER_RECORD = "global record Player\n  name: string\nend\n"
@@ -1136,6 +1234,20 @@ class TealServerTest {
     }
 
     private fun geometryUri() = fileUri(File(projectRoot, "geometry.tl"))
+
+    private fun startWithDocs(): String {
+        start()
+        writeFile("lib.tl", DOCS_LIB)
+        val uri = open("main.tl", DOCS_MAIN)
+        assertEquals(0, diagnosticsFor(uri).size(), "the fixture should type-check cleanly")
+        return uri
+    }
+
+    private fun resolve(item: JsonObject): JsonObject =
+        request("completionItem/resolve", item).getAsJsonObject("result")
+
+    private fun documentation(item: JsonObject): String? =
+        item.getAsJsonObject("documentation")?.get("value")?.asString
 
     private fun at(method: String, uri: String, line: Int, character: Int): JsonElement {
         val response = request(method, mapOf(

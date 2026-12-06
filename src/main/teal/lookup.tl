@@ -164,12 +164,12 @@ function lookup.type_at_token(tr: TypeReport, path: string, tokens: {Token}, i: 
    return names and lookup.type_of_chain(tr, path, names, tk.y, tk.x)
 end
 
--- Where `name`, used at y:x, was declared in `path`: walks the file's
--- declarations backward from y:x, skipping closed scopes. Returns y, x and
--- the declaration's index in symbols_by_file[path], or nil.
-function lookup.declaration(tr: TypeReport, path: string, name: string, y: integer, x: integer): integer, integer, integer
+-- Calls visit(n) for each declaration in `path` visible at y:x, nearest
+-- first (n indexes symbols_by_file[path]), skipping closed scopes, until
+-- visit returns true.
+local function each_visible(tr: TypeReport, path: string, y: integer, x: integer, visit: function(integer): boolean)
    local symbols = tr.symbols_by_file[path]
-   if not symbols then return nil end
+   if not symbols then return end
 
    local lo, hi, n = 1, #symbols, 0
    while lo <= hi do
@@ -184,13 +184,40 @@ function lookup.declaration(tr: TypeReport, path: string, name: string, y: integ
          n = n - 1
       elseif s[3] == "@}" then
          n = s[4] -- jump to the matching "@{"
-      elseif s[3] == name then
-         return s[1], s[2], n
+      elseif visit(n) then
+         return
       else
          n = n - 1
       end
    end
-   return nil
+end
+
+-- Where `name`, used at y:x, was declared in `path`: walks the file's
+-- declarations backward from y:x, skipping closed scopes. Returns y, x and
+-- the declaration's index in symbols_by_file[path], or nil.
+function lookup.declaration(tr: TypeReport, path: string, name: string, y: integer, x: integer): integer, integer, integer
+   local symbols = tr.symbols_by_file[path]
+   local found: integer
+   each_visible(tr, path, y, x, function(n: integer): boolean
+      if symbols[n][3] ~= name then return false end
+      found = n
+      return true
+   end)
+   if not found then return nil end
+   return symbols[found][1], symbols[found][2], found
+end
+
+-- Every name declared in `path` and visible at y:x, with the nearest
+-- declaration's position: name -> {y, x}.
+function lookup.visible_declarations(tr: TypeReport, path: string, y: integer, x: integer): {string:{integer, integer}}
+   local symbols = tr.symbols_by_file[path]
+   local out: {string:{integer, integer}} = {}
+   each_visible(tr, path, y, x, function(n: integer): boolean
+      local s = symbols[n]
+      if not out[s[3]] then out[s[3]] = { s[1], s[2] } end
+      return false
+   end)
+   return out
 end
 
 -- Record bodies, read from tokens. Inside a record, interface or enum body

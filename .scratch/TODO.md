@@ -2,7 +2,7 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-06 (formatting `.tl` committed; IDE testing taken as passed until the user says otherwise).
+Last updated: 2026-12-06 (doc comments merged on `main`, user testing in the IDE; formatting `.tl` committed, IDE testing taken as passed until the user says otherwise).
 
 ## Next step
 
@@ -31,10 +31,10 @@ Last updated: 2026-12-06 (formatting `.tl` committed; IDE testing taken as passe
    later rules (colons, braces, calls, wrapped lines at +2) are taken as passed until they report a problem.
 4. **Lua without a Lua plugin?** Open question, options A/B/C in `.scratch/debugging/map.md`
    (Not yet specified). Leaning: keep EmmyLua2 for `.lua` editing for now.
-5. **Doc comments in hover** (user report, 2026-12-06: they never show): planned in
-   `.scratch/doc-comments/` (spec + tickets 01-04): 01 extraction, 02 hover, 03 completion popup
-   (`completionItem/resolve`) ready; 04 Doxygen tags waits on the user confirming its tag set.
-   No source touched.
+5. **Doc comments** done (merged on `main`, unreleased): hover shows the declaration's doc under a `---`
+   rule, the completion popup via `completionItem/resolve`; Doxygen tags rendered (`docs.tl`). Tickets in
+   `.scratch/doc-comments/`. Tests green on Lua 5.5, 5.1, LuaJIT; **user testing it in the IDE now**
+   (hover, Ctrl+Q, completion doc popup, how the Params/Returns sections look).
 
 ## Known gaps (decided to leave for now)
 

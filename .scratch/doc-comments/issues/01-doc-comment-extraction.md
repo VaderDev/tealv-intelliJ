@@ -1,5 +1,5 @@
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## What
 
@@ -45,3 +45,12 @@ New server module `src/main/teal/docs.tl`: given a file's tokens and a declarati
 - Existing `TealServerTest` cases unchanged.
 
 ## Comments
+
+**2026-12-06: implemented** (branch `doc-comments`).
+- `src/main/teal/docs.tl`: `docs.lines(tokens, y)`, `docs.markdown(lines)`, `docs.at(tokens, y)`. Takes the
+  declaration's line only, not `y, x`: the line's first token carries the comments, so the column never mattered.
+- Above-comments port tl's attach rule; comments on the previous token's last line (its trailing comment) are
+  cut off. The trailing comment is the one on line `y` held by the next line's first token (`$EOF$` included).
+- Markers: `^--+`, then `!` and `<`, then one space; long comments drop their brackets, text on the opening
+  line keeps no indentation, the lines below are dedented together.
+- Verified: `docs_test.tl` (39 checks, wired into `TealServerLuaTest`), passing on Lua 5.1, 5.2, 5.3, 5.5 and LuaJIT.

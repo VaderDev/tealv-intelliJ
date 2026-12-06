@@ -1,5 +1,5 @@
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 02
 
 ## What
@@ -40,3 +40,13 @@ markdown hover shows (without the type block, which `detail` already carries). S
 - Existing `TealServerTest` completion cases unchanged.
 
 ## Comments
+
+**2026-12-06: implemented** (branch `doc-comments`).
+- `resolveProvider = true`; `completionItem/resolve` -> `features.resolve_completion`, which reads the doc where
+  `data = { path, line }` points. Items get `data` from `field_site` (members), the scope's own declarations
+  (bare names) or `type_site` (globals); none when the site isn't the symbol's own.
+- Bare names: `lookup.visible_declarations` (one walk for every name in scope) instead of `lookup.declaration`
+  per item; both share `each_visible` now.
+- Stdlib items carry `data` too (`stdlib.d.tl` positions), resolve finds no file and returns the item unchanged.
+- `TealServerTest`: resolve on a member with and without a doc, a local function, `print`; capability check.
+- Not tried in the IDE yet: that LSP4IJ asks resolve for the documentation popup.
