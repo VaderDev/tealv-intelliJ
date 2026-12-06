@@ -12,6 +12,10 @@ plugins {
 group = providers.gradleProperty("pluginGroup").get()
 version = providers.gradleProperty("pluginVersion").get()
 
+// For a second OS building the same checkout (a Linux container on a Windows folder): its
+// outputs can't share build/ with the host's. The other per-project dirs have stock properties.
+providers.gradleProperty("tealBuildDir").orNull?.let { layout.buildDirectory = file(it) }
+
 repositories {
     mavenCentral()
     intellijPlatform {
