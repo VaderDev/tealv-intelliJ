@@ -1,6 +1,6 @@
 # Spec: doc comments in hover and completion
 
-Status: done (all issues resolved).
+Status: stage 1 done (01-04, checked in the IDE by the user); stage 2 (05, 06) needs triage.
 Glossary in [CONTEXT.md](../../CONTEXT.md) (**Teal server**); adds **doc comment** (see Decisions).
 
 ## Problem
@@ -71,4 +71,9 @@ Doxygen-style tags rendered.
 1. [01: Doc comment extraction](issues/01-doc-comment-extraction.md)
 2. [02: Hover shows the doc comment](issues/02-hover-shows-doc-comment.md) (blocked by 01)
 3. [03: Docs in the completion popup](issues/03-docs-in-completion-popup.md) (blocked by 02)
-4. [04: Doxygen-style tags](issues/04-doxygen-style-tags.md) (blocked by 01; needs the tag set confirmed)
+4. [04: Doxygen-style tags](issues/04-doxygen-style-tags.md) (blocked by 01)
+
+Stage 2 (user requests after trying stage 1 in the IDE, 2026-12-06):
+
+5. [05: Doc skeleton on Enter after `---`](issues/05-doc-skeleton-on-enter.md)
+6. [06: Highlight doc tags in comments](issues/06-highlight-doc-tags.md)

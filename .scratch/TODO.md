@@ -2,7 +2,7 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-06 (doc comments merged on `main`, user testing in the IDE; formatting `.tl` committed, IDE testing taken as passed until the user says otherwise).
+Last updated: 2026-12-06 (doc comments stage 1 checked by the user, stage 2 tickets 05/06 written; formatting `.tl` committed, IDE testing taken as passed until the user says otherwise).
 
 ## Next step
 
@@ -31,10 +31,12 @@ Last updated: 2026-12-06 (doc comments merged on `main`, user testing in the IDE
    later rules (colons, braces, calls, wrapped lines at +2) are taken as passed until they report a problem.
 4. **Lua without a Lua plugin?** Open question, options A/B/C in `.scratch/debugging/map.md`
    (Not yet specified). Leaning: keep EmmyLua2 for `.lua` editing for now.
-5. **Doc comments** done (merged on `main`, unreleased): hover shows the declaration's doc under a `---`
-   rule, the completion popup via `completionItem/resolve`; Doxygen tags rendered (`docs.tl`). Tickets in
-   `.scratch/doc-comments/`. Tests green on Lua 5.5, 5.1, LuaJIT; **user testing it in the IDE now**
-   (hover, Ctrl+Q, completion doc popup, how the Params/Returns sections look).
+5. **Doc comments** stage 1 done (merged on `main`, unreleased; user: "works, good enough first stage"):
+   hover shows the declaration's doc under a `---` rule, the completion popup via `completionItem/resolve`;
+   Doxygen tags rendered (`docs.tl`). Stage 2 tickets in `.scratch/doc-comments/`, needing triage:
+   **05** Doxygen skeleton on Enter after `---` above a function (on-type formatting on `\n`; caret
+   placement to prototype first), **06** color `@param`/`@return`... in doc comments (semantic tokens ->
+   `DOC_COMMENT_TAG`).
 
 ## Known gaps (decided to leave for now)
 
