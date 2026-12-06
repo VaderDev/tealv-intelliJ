@@ -4,6 +4,7 @@
 
 local scripts, root = arg[1], arg[2]
 package.path = scripts .. "/?.lua;" .. package.path
+assert(require("tl_select").load(os.getenv("TEAL_SERVER_TL"), scripts .. "/bundled/tl.lua"))
 local requires = require("requires")
 
 local SEP = package.config:sub(1, 1)

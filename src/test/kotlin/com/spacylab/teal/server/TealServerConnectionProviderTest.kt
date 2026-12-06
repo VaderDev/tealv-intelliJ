@@ -26,7 +26,7 @@ class TealServerConnectionProviderTest {
     @Test
     fun `starts the bundled server with the resolved runtime and cleans up on stop`() {
         val result = TealLuaRuntime.resolve()
-        assumeTrue(result is TealLuaRuntime.Result.Found, "no lua with the tl rock here ($result); skipping")
+        assumeTrue(result is TealLuaRuntime.Result.Found, "no usable lua here ($result); skipping")
         val runtime = (result as TealLuaRuntime.Result.Found).runtime
 
         val provider = TealServerConnectionProvider(runtime.lua, runtime.environment, project.absolutePath)

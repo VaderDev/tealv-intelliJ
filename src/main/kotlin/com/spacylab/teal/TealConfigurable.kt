@@ -12,23 +12,29 @@ import com.intellij.openapi.ui.DialogPanel
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.ui.AnimatedIcon
 import com.intellij.ui.DocumentAdapter
+import com.intellij.ui.components.JBRadioButton
 import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.bind
 import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.ui.layout.selected
 import com.redhat.devtools.lsp4ij.LanguageServerManager
-import com.spacylab.teal.server.TealServerScripts
+import com.spacylab.teal.TlLibrary.Source
+import java.awt.event.ItemEvent
 import java.util.concurrent.atomic.AtomicInteger
 import javax.swing.JLabel
 import javax.swing.event.DocumentEvent
 
-/** Settings | Languages & Frameworks | Teal: the Lua interpreter, and what it resolves to right now. */
+/** Settings | Languages & Frameworks | Teal: the Lua interpreter, the tl library, and what they resolve to right now. */
 class TealConfigurable : BoundConfigurable("Teal") {
 
     private val settings = TealSettings.getInstance()
     private lateinit var interpreter: TextFieldWithBrowseButton
+    private lateinit var tlFile: TextFieldWithBrowseButton
+    private val tlButtons = mutableMapOf<Source, JBRadioButton>()
     private lateinit var status: JLabel
 
-    // Checks finish out of order while the path is typed; only the latest may write the status.
+    // Checks finish out of order while a path is typed; only the latest may write the status.
     private val latestCheck = AtomicInteger()
 
     override fun createPanel(): DialogPanel {
@@ -40,19 +46,44 @@ class TealConfigurable : BoundConfigurable("Teal") {
                 )
                     .bindText(settings::luaInterpreter)
                     .align(AlignX.FILL)
-                    .comment(
-                        "Leave blank to auto-detect it on PATH. It needs the tl rock, " +
-                            "${TealServerScripts.pinnedTlVersion} or newer.",
-                    )
+                    .comment("Leave blank to auto-detect it on PATH.")
                     .component
             }
+            buttonsGroup("tl library:") {
+                row {
+                    tlButtons[Source.AUTO] =
+                        radioButton("Auto: the interpreter's own tl if it is new enough, else the bundled one", Source.AUTO)
+                            .component
+                }
+                row {
+                    tlButtons[Source.BUNDLED] = radioButton("Bundled with the plugin", Source.BUNDLED).component
+                }
+                row {
+                    val file = radioButton("tl.lua file:", Source.FILE).component
+                    tlButtons[Source.FILE] = file
+                    tlFile = textFieldWithBrowseButton(
+                        browseDialogTitle = "tl.lua",
+                        fileChooserDescriptor = FileChooserDescriptorFactory.createSingleFileDescriptor("lua"),
+                    )
+                        .bindText(settings::tlFile)
+                        .align(AlignX.FILL)
+                        .enabledIf(file.selected)
+                        .comment("A tl library outside the plugin, e.g. one vendored by the project.")
+                        .component
+                }
+            }.bind(settings::tlSource)
             row {
                 status = label("").component
             }
         }
-        interpreter.textField.document.addDocumentListener(object : DocumentAdapter() {
-            override fun textChanged(e: DocumentEvent) = refreshStatus()
-        })
+        for (field in listOf(interpreter, tlFile)) {
+            field.textField.document.addDocumentListener(object : DocumentAdapter() {
+                override fun textChanged(e: DocumentEvent) = refreshStatus()
+            })
+        }
+        for (button in tlButtons.values) {
+            button.addItemListener { if (it.stateChange == ItemEvent.SELECTED) refreshStatus() }
+        }
         refreshStatus()
         return panel
     }
@@ -68,15 +99,17 @@ class TealConfigurable : BoundConfigurable("Teal") {
         }
     }
 
-    // Probing spawns processes, so it runs on a pooled thread against the unsaved field text.
+    // Probing spawns processes, so it runs on a pooled thread against the unsaved choices.
     private fun refreshStatus() {
-        val configured = interpreter.text
+        val lua = interpreter.text
+        val source = tlButtons.entries.firstOrNull { it.value.isSelected }?.key ?: Source.AUTO
+        val tl = TlLibrary(source, tlFile.text)
         val check = latestCheck.incrementAndGet()
         status.icon = AnimatedIcon.Default.INSTANCE
         status.text = "Checking..."
         status.toolTipText = null
         ApplicationManager.getApplication().executeOnPooledThread(Runnable {
-            val result = TealLuaRuntime.detect(configured)
+            val result = TealLuaRuntime.detect(lua, tl)
             val summary = TealLuaMessages.summary(result)
             ApplicationManager.getApplication().invokeLater({
                 if (check != latestCheck.get()) return@invokeLater

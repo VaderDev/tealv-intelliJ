@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
  * Runs the unit tests in `src/test/teal/` (compiled to Lua test resources
  * under `/teal-server/`) against the server's modules, for logic too
  * fine-grained to reach through LSP requests. Finds lua the way the plugin
- * does ([TealLuaRuntime]); skipped only if no lua with the `tl` rock is found.
+ * does ([TealLuaRuntime]); skipped only if no usable lua is found.
  */
 @Timeout(30, unit = TimeUnit.SECONDS)
 class TealServerLuaTest {
@@ -26,7 +26,7 @@ class TealServerLuaTest {
 
     private fun runLuaTest(name: String) {
         val result = TealLuaRuntime.resolve()
-        assumeTrue(result is TealLuaRuntime.Result.Found, "no lua with the tl rock here ($result); skipping")
+        assumeTrue(result is TealLuaRuntime.Result.Found, "no usable lua here ($result); skipping")
         val runtime = (result as TealLuaRuntime.Result.Found).runtime
 
         val scripts = File(tmp, "scripts")

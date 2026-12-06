@@ -38,22 +38,36 @@ tasks.test {
 }
 
 /**
- * Compiles the Teal server (ADR 0002) with `cyan build`, after checking that
- * `tl` is the pinned version: type checking only covers the `tl` it ran against.
+ * Type-checks a Teal source set and compiles it to Lua (ADR 0002) with the vendored `tl`,
+ * through scripts/teal-build.lua. Needs only `lua`.
  */
 abstract class CompileTeal @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
-    @get:Input
-    abstract val tlVersion: Property<String>
+    /** scripts/teal-build.lua. */
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val driver: RegularFileProperty
 
-    /** cyan options placed before `build`, overriding tlconfig.lua. */
-    @get:Input
-    abstract val cyanOptions: ListProperty<String>
+    /** The vendored `tl`: tl.lua runs the build, tl.tl types `require("tl")`. */
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val tlDir: DirectoryProperty
 
+    /** tlconfig.lua, for the compiler options. */
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val config: RegularFileProperty
+
+    /** Every `.tl` file under it is checked; all but `.d.tl` compiled. */
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceDir: DirectoryProperty
+
+    /** Module search dirs besides [sourceDir]: checked when required, never compiled. */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val sources: ConfigurableFileCollection
+    abstract val includeDirs: ConfigurableFileCollection
 
-    /** The resource root: cyan's build dir (tlconfig.lua or `-b`) minus its `teal-server` leaf. */
+    /** The resource root; the compiled modules land in its `teal-server/`, mirroring [sourceDir]. */
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -61,9 +75,9 @@ abstract class CompileTeal @Inject constructor(private val exec: ExecOperations)
     abstract val projectDir: DirectoryProperty
 
     /**
-     * For the server itself: also write `tl_pin.lua` (the pinned tl version,
-     * which the server checks at startup) and `files.txt` (every server
-     * script, which TealServerScripts extracts) next to cyan's output.
+     * For the server itself: also write `tl_pin.lua` (the vendored tl version, the minimum
+     * the server accepts at startup), `bundled/tl.lua`, and `files.txt` (every file under
+     * `teal-server/`, which TealServerScripts extracts).
      */
     @get:Input
     abstract val serverFiles: Property<Boolean>
@@ -76,43 +90,64 @@ abstract class CompileTeal @Inject constructor(private val exec: ExecOperations)
 
     @TaskAction
     fun compile() {
-        val env = toolEnvironment("lua", "cyan")
-        val found = run(env, "lua", "-e", "io.write(require('tl').version())", hint = "install Lua and `luarocks install tl ${tlVersion.get()}`")
-        if (found != tlVersion.get()) {
-            throw GradleException("tl $found found, but the build is pinned to tl ${tlVersion.get()} (tlVersion in gradle.properties): `luarocks install tl ${tlVersion.get()}`")
-        }
-        // --update-all: Gradle already decided the sources changed, and cyan's own
-        // mtime check misses edits made within the second of the last build.
-        run(env, "cyan", *cyanOptions.get().toTypedArray(), "build", "--update-all", "--prune", hint = "`luarocks install cyan`")
+        // Wiped first so a removed source leaves no stale Lua behind.
+        val serverDir = outputDir.get().dir("teal-server").asFile
+        serverDir.deleteRecursively()
+        serverDir.mkdirs()
+
+        val sourceRoot = sourceDir.get().asFile
+        val sources = sourceRoot.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".tl") }
+            .map { it.relativeTo(sourceRoot).invariantSeparatorsPath }
+            .sorted()
+            .toList()
+        // The driver cannot create directories in plain Lua.
+        sources.forEach { serverDir.resolve(it).parentFile.mkdirs() }
+
+        val args = mutableListOf(
+            relative(driver.get().asFile),
+            "--tl", relative(tlDir.get().asFile),
+            "--config", relative(config.get().asFile),
+            "--source", relative(sourceRoot),
+            "--output", serverDir.absolutePath,
+        )
+        includeDirs.forEach { args += listOf("--include", relative(it)) }
+        if (serverFiles.get()) args += listOf("--pin", "tl_pin.lua")
+        args += "--"
+        args += sources
+        // TL_PATH would override the driver's module search path.
+        val env = toolEnvironment("lua").filterKeys { !it.equals("TL_PATH", ignoreCase = windows) }
+        run(env, "lua", args, hint = "install Lua (5.1 to 5.5, or LuaJIT as `lua`)")
 
         if (serverFiles.get()) {
-            val dir = outputDir.get().dir("teal-server").asFile
-            dir.resolve("tl_pin.lua").writeText("return \"${tlVersion.get()}\"\n")
-            val scripts = dir.listFiles { f -> f.name.endsWith(".lua") }!!.map { it.name }.sorted()
-            dir.resolve("files.txt").writeText(scripts.joinToString("\n", postfix = "\n"))
+            tlDir.get().file("tl.lua").asFile.copyTo(serverDir.resolve("bundled/tl.lua"))
+            val files = serverDir.walkTopDown()
+                .filter { it.isFile }
+                .map { it.relativeTo(serverDir).invariantSeparatorsPath }
+                .sorted()
+                .toList()
+            serverDir.resolve("files.txt").writeText(files.joinToString("\n", postfix = "\n"))
         }
     }
 
-    /**
-     * The environment to run [tools] with. A Gradle daemon started by an IDE
-     * launched from the macOS Dock gets a minimal PATH (no /opt/homebrew/bin)
-     * and no LUA_PATH/LUA_CPATH from shell rc files (`luarocks --local`). When
-     * a tool isn't on this process's PATH, take PATH and the LUA_* variables
-     * from a login shell, the way the plugin finds lua at runtime
-     * (TealLuaRuntime).
-     */
-    private fun toolEnvironment(vararg tools: String): Map<String, String> {
-        val own = System.getenv()
-        // No login shell to ask on Windows; the daemon's PATH is all there is.
-        if (windows || tools.all { find(it, own) != null }) return own
-        val shell = loginShellEnvironment() ?: return own
-        return own + shell.filterKeys { it == "PATH" || it.startsWith("LUA_") }
-    }
+    /** Driver arguments are project-relative, so diagnostics read `src/main/teal/x.tl:3:5: ...`. */
+    private fun relative(file: File): String = file.relativeTo(projectDir.get().asFile).invariantSeparatorsPath
 
     /**
-     * The tool's path on [env]'s PATH. Windows tries each PATHEXT extension:
-     * `lua` -> lua.exe, `cyan` -> cyan.bat (luarocks wrapper).
+     * The environment to run [tool] with. A Gradle daemon started by an IDE launched from
+     * the macOS Dock gets a minimal PATH (no /opt/homebrew/bin). When [tool] isn't on this
+     * process's PATH, take PATH from a login shell, the way the plugin finds lua at runtime
+     * (TealLuaRuntime).
      */
+    private fun toolEnvironment(tool: String): Map<String, String> {
+        val own = System.getenv()
+        // No login shell to ask on Windows; the daemon's PATH is all there is.
+        if (windows || find(tool, own) != null) return own
+        val shell = loginShellEnvironment() ?: return own
+        return own + shell.filterKeys { it == "PATH" }
+    }
+
+    /** The tool's path on [env]'s PATH. Windows tries each PATHEXT extension: `lua` -> lua.exe. */
     private fun find(tool: String, env: Map<String, String>): String? {
         val names = if (windows) {
             val extensions = variable(env, "PATHEXT")?.split(';')?.filter { it.isNotBlank() }
@@ -146,14 +181,13 @@ abstract class CompileTeal @Inject constructor(private val exec: ExecOperations)
     // ProcessBuilder resolves a bare command name against this process's PATH,
     // not the child's, so the tool is resolved against `env` here.
     // A .bat runs as is: CreateProcess wraps it in cmd.exe itself, an explicit `cmd /c` only adds a quoting layer.
-    private fun run(env: Map<String, String>, tool: String, vararg args: String, hint: String): String {
+    private fun run(env: Map<String, String>, tool: String, args: List<String>, hint: String) {
         val path = find(tool, env)
-            ?: throw GradleException("`$tool` not found on PATH: $hint, and put the directory luarocks installs commands to on PATH")
-        val command = listOf(path) + args
+            ?: throw GradleException("`$tool` not found on PATH: $hint")
         val out = ByteArrayOutputStream()
         val result = try {
             exec.exec {
-                commandLine(command)
+                commandLine(listOf(path) + args)
                 environment = env
                 workingDir = projectDir.get().asFile
                 standardOutput = out
@@ -166,25 +200,27 @@ abstract class CompileTeal @Inject constructor(private val exec: ExecOperations)
         if (result.exitValue != 0) {
             throw GradleException("`${(listOf(tool) + args).joinToString(" ")}` failed:\n$out")
         }
-        return out.toString().trim()
     }
 }
 
-val compileTeal = tasks.register<CompileTeal>("compileTeal") {
-    tlVersion = providers.gradleProperty("tlVersion")
-    sources.from("tlconfig.lua", "src/main/teal")
-    outputDir = layout.buildDirectory.dir("generated/teal")
+tasks.withType<CompileTeal>().configureEach {
+    driver = layout.projectDirectory.file("scripts/teal-build.lua")
+    tlDir = layout.projectDirectory.dir("third_party/tl")
+    config = layout.projectDirectory.file("tlconfig.lua")
     projectDir = layout.projectDirectory
+}
+
+val compileTeal = tasks.register<CompileTeal>("compileTeal") {
+    sourceDir = layout.projectDirectory.dir("src/main/teal")
+    outputDir = layout.buildDirectory.dir("generated/teal")
     serverFiles = true
 }
 
 // The Lua unit tests, compiled against the server sources.
 val compileTealTest = tasks.register<CompileTeal>("compileTealTest") {
-    tlVersion = providers.gradleProperty("tlVersion")
-    cyanOptions = listOf("-s", "src/test/teal", "-b", "build/generated/teal-test/teal-server", "-I", "src/main/teal")
-    sources.from("tlconfig.lua", "src/test/teal", "src/main/teal")
+    sourceDir = layout.projectDirectory.dir("src/test/teal")
+    includeDirs.from(layout.projectDirectory.dir("src/main/teal"))
     outputDir = layout.buildDirectory.dir("generated/teal-test")
-    projectDir = layout.projectDirectory
 }
 
 sourceSets.main {

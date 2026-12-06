@@ -21,12 +21,13 @@ class LuaDiscoveryTest {
 
     private val probed = mutableListOf<Pair<String, Map<String, String>>>()
 
-    // Loads tl only for the interpreters in `loads`; records every probe.
-    private fun probe(vararg loads: File): (String, Map<String, String>) -> Probe = { lua, environment ->
+    // Passes the check only for the interpreters in `passing`; records every probe.
+    private fun probe(vararg passing: File): (String, Map<String, String>) -> Probe = { lua, environment ->
         probed += lua to environment
-        if (loads.any { it.absolutePath == lua }) Runtime(lua, environment, "0.24.8")
-        else Failure.TlMissing(lua, "module 'tl' not found")
+        if (passing.any { it.absolutePath == lua }) Runtime(lua, environment, CHECK) else refused(lua)
     }
+
+    private fun refused(lua: String) = Failure.CheckFailed(lua, "cannot load the bundled tl")
 
     private val noLoginShell: () -> Map<String, String>? = { fail("the login shell must not be consulted") }
 
@@ -111,7 +112,7 @@ class LuaDiscoveryTest {
     }
 
     @Test
-    fun `the first interpreter that loads tl wins, after the ones that don't`() {
+    fun `the first interpreter that passes the check wins, after the ones that don't`() {
         val dir = dir("bin")
         interpreter(dir, "lua.exe")
         val lua54 = interpreter(dir, "lua5.4.exe")
@@ -132,7 +133,7 @@ class LuaDiscoveryTest {
         val result = windows(dir.path).resolve("")
 
         assertEquals(
-            Result.Unusable(listOf(lua, luajit).map { Failure.TlMissing(it.absolutePath, "module 'tl' not found") }),
+            Result.Unusable(listOf(lua, luajit).map { refused(it.absolutePath) }),
             result,
         )
     }
@@ -166,7 +167,7 @@ class LuaDiscoveryTest {
 
         val result = windows(onPath.path, probe(File(onPath, "lua.exe"))).resolve(configured.path)
 
-        assertEquals(Result.Unusable(listOf(Failure.TlMissing(configured.path, "module 'tl' not found"))), result)
+        assertEquals(Result.Unusable(listOf(refused(configured.path))), result)
         assertEquals(listOf(configured.path), probedInterpreters())
     }
 
@@ -186,15 +187,14 @@ class LuaDiscoveryTest {
         val bin = dir("bin")
         val lua = interpreter(bin, "lua")
         val shell = mapOf("PATH" to bin.path, "LUA_PATH_5_4" to "/rocks/?.lua", "HOME" to "/home/u")
-        val loadsWithRocks: (String, Map<String, String>) -> Probe = { candidate, environment ->
+        val passesWithRocks: (String, Map<String, String>) -> Probe = { candidate, environment ->
             probed += candidate to environment
-            if ("LUA_PATH_5_4" in environment) Runtime(candidate, environment, "0.24.8")
-            else Failure.TlMissing(candidate, "module 'tl' not found")
+            if ("LUA_PATH_5_4" in environment) Runtime(candidate, environment, CHECK) else refused(candidate)
         }
 
-        val result = unix(bin.path, { shell }, loadsWithRocks).resolve("")
+        val result = unix(bin.path, { shell }, passesWithRocks).resolve("")
 
-        assertEquals(Runtime(lua.absolutePath, mapOf("LUA_PATH_5_4" to "/rocks/?.lua"), "0.24.8"), (result as Result.Found).runtime)
+        assertEquals(Runtime(lua.absolutePath, mapOf("LUA_PATH_5_4" to "/rocks/?.lua"), CHECK), (result as Result.Found).runtime)
         assertEquals(listOf(lua.absolutePath, lua.absolutePath), probedInterpreters())
     }
 
@@ -206,7 +206,7 @@ class LuaDiscoveryTest {
 
         val result = unix(system.path, { mapOf("PATH" to "${system.path}:${homebrew.path}") }, probe(lua)).resolve("")
 
-        assertEquals(Runtime(lua.absolutePath, emptyMap(), "0.24.8"), (result as Result.Found).runtime)
+        assertEquals(Runtime(lua.absolutePath, emptyMap(), CHECK), (result as Result.Found).runtime)
     }
 
     @Test
@@ -218,5 +218,9 @@ class LuaDiscoveryTest {
         val result = discovery.resolve("")
 
         assertEquals(Result.LuaMissing(discovery.names, listOf(system.path, homebrew.path), loginShell = true), result)
+    }
+
+    private companion object {
+        const val CHECK = "Lua 5.4; tl 0.24.8 (bundled)"
     }
 }

@@ -11,9 +11,9 @@
     type.</p>
     <p>Language intelligence comes from a small language server bundled with the plugin and built on the
     <a href="https://github.com/teal-language/tl">tl</a> compiler, run through
-    <a href="https://github.com/redhat-developer/lsp4ij">LSP4IJ</a>. It needs Lua and the <code>tl</code> rock,
-    0.24.8 or newer (<code>luarocks install tl</code>); the interpreter is found on PATH or set in
-    Settings | Languages &amp; Frameworks | Teal. Syntax highlighting reuses
+    <a href="https://github.com/redhat-developer/lsp4ij">LSP4IJ</a>. It needs only a Lua interpreter (5.1 to 5.5
+    or LuaJIT), found on PATH or set in Settings | Languages &amp; Frameworks | Teal: tl 0.24.8 comes bundled, and a
+    <code>tl</code> rock of that version or newer installed for that interpreter takes precedence. Syntax highlighting reuses
     <a href="https://github.com/teal-language/vscode-teal">vscode-teal</a>'s MIT-licensed TextMate grammar; semantic
     highlighting comes from the bundled server.</p>
     ]]></description>
@@ -39,9 +39,9 @@
                 name="Teal"
                 factoryClass="com.spacylab.teal.TealLanguageServerFactory">
             <description><![CDATA[
-            The Teal language server bundled with this plugin, built on the <code>tl</code> library. Runs with the Lua
-            interpreter found on PATH or set in Settings | Languages &amp; Frameworks | Teal, and needs the <code>tl</code>
-            rock, 0.24.8 or newer (<code>luarocks install tl</code>).
+            The Teal language server bundled with this plugin, built on the <code>tl</code> library (bundled too, or
+            the interpreter's own if at least as new). Runs with the Lua interpreter found on PATH or set in
+            Settings | Languages &amp; Frameworks | Teal.
             ]]></description>
         </server>
         <fileNamePatternMapping patterns="*.tl" serverId="tealLanguageServer" languageId="teal"/>

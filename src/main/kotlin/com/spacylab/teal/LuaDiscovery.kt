@@ -12,7 +12,7 @@ import java.io.File
  *
  * A configured interpreter is the only candidate. Otherwise every name in [names] is looked up
  * along PATH (each name across all of PATH before the next name), and the first interpreter
- * that loads a supported `tl` wins.
+ * the probe accepts wins.
  */
 internal class LuaDiscovery(
     private val windows: Boolean,

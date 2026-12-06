@@ -1,50 +1,29 @@
 -- The Teal language server: a minimal LSP server over stdio, built on `tl`
--- as a library (ADR 0001, third amendment). Run it as `lua server.lua`.
--- It needs the `tl` rock on the interpreter's package.path and nothing else.
+-- as a library (ADR 0001, third amendment). Run it as `lua server.lua`; it
+-- needs nothing but the interpreter, since a copy of tl comes bundled.
+-- `lua server.lua --check` loads everything, prints the Lua and tl in use
+-- ("Lua 5.4; tl 0.24.8 (bundled)") and exits; a failure goes to stderr.
 --
 -- The loop is single-threaded and blocking: it reads one message, handles it
 -- to completion, then reads the next. Checks are fast enough (tens of ms on
 -- real files) that no debouncing is needed.
 --
 -- Environment:
+--   TEAL_SERVER_TL             which tl to load: auto, bundled or a tl.lua path (tl_select)
 --   TEAL_SERVER_REBUILD_EVERY  edits between env rebuilds (default 100)
 
 local script_dir = (arg and arg[0] or ""):match("^(.*)[/\\]") or "."
 package.path = script_dir .. "/?.lua;" .. package.path
 
-local function fail(...: string)
+local function log(...: string)
    io.stderr:write("teal-server: ", table.concat({ ... }), "\n")
+end
+
+-- Every module below requires tl, so it has to be picked first.
+local tl_version, tl_origin = require("tl_select").load(os.getenv("TEAL_SERVER_TL"), script_dir .. "/bundled/tl.lua")
+if not tl_version then
+   log(tl_origin)
    os.exit(1)
-end
-
-local ok_tl, tl_err = pcall(require, "tl")
-if not ok_tl then
-   fail("cannot load the tl library (luarocks install tl): ", tostring(tl_err))
-end
-local tl = require("tl")
-
--- The numeric parts of a version string: "0.24.8" -> {0, 24, 8}.
-local function version_parts(v: string): {integer}
-   local parts: {integer} = {}
-   for n in v:gmatch("%d+") do parts[#parts + 1] = tonumber(n) as integer end
-   return parts
-end
-
-local function older(a: string, b: string): boolean
-   local pa, pb = version_parts(a), version_parts(b)
-   for k = 1, math.max(#pa, #pb) do
-      local x, y = pa[k] or 0, pb[k] or 0
-      if x ~= y then return x < y end
-   end
-   return false
-end
-
--- The server is type-checked against one tl version (ADR 0002). An older tl
--- may lack what it relies on, so refuse it up front rather than fail on
--- some request later. Newer versions are accepted.
-local pinned = require("tl_pin")
-if older(tl.version(), pinned) then
-   fail("tl ", tl.version(), " is too old, this server needs tl ", pinned, " or newer (luarocks install tl)")
 end
 
 local json = require("json")
@@ -56,9 +35,12 @@ local features = require("features")
 local semantic = require("semantic")
 local Workspace = require("workspace")
 
-local function log(...: string)
-   io.stderr:write("teal-server: ", table.concat({ ... }), "\n")
+local in_use = "tl " .. tl_version .. " (" .. tl_origin .. ")"
+if arg[1] == "--check" then
+   io.write(_VERSION, "; ", in_use, "\n")
+   os.exit(0)
 end
+log(in_use)
 
 -- A JSON-RPC message as it comes off the wire. `params` is cast to its LSP
 -- record by the handler for `method`.
@@ -126,7 +108,7 @@ requests["initialize"] = function(params: any): any
             full = true,
          },
       },
-      serverInfo = { name = "teal-server", version = "tl " .. tl.version() },
+      serverInfo = { name = "teal-server", version = "tl " .. tl_version },
    }
 end
 

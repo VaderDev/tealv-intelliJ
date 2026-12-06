@@ -13,7 +13,8 @@ import com.spacylab.teal.server.TealServerConnectionProvider
 class TealLanguageServerFactory : LanguageServerFactory {
 
     override fun createConnectionProvider(project: Project): StreamConnectionProvider {
-        val runtime = when (val result = TealLuaRuntime.resolve(TealSettings.getInstance().luaInterpreter)) {
+        val settings = TealSettings.getInstance()
+        val runtime = when (val result = TealLuaRuntime.resolve(settings.luaInterpreter, settings.tlLibrary)) {
             is Result.Found -> result.runtime
             is Result.Failed -> fail(project, result)
         }

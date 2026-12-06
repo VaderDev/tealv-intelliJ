@@ -3,9 +3,7 @@ package com.spacylab.teal
 import com.intellij.openapi.util.SystemInfo
 import com.spacylab.teal.TealLuaRuntime.Failure
 import com.spacylab.teal.TealLuaRuntime.Runtime
-import com.spacylab.teal.server.TealServerScripts
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeFalse
@@ -19,56 +17,55 @@ class TealLuaRuntimeTest {
     lateinit var tmp: File
 
     @Test
-    fun `versions compare by numeric parts, like the server's startup check`() {
-        assertTrue(TealLuaRuntime.isOlder("0.24.7", "0.24.8"))
-        assertTrue(TealLuaRuntime.isOlder("0.24", "0.24.8"))
-        assertFalse(TealLuaRuntime.isOlder("0.24.8", "0.24.8"))
-        assertFalse(TealLuaRuntime.isOlder("0.24.8+dev", "0.24.8"))
-        assertFalse(TealLuaRuntime.isOlder("0.100.0", "0.24.8"))
-        assertFalse(TealLuaRuntime.isOlder("1.0", "0.24.8"))
+    fun `the tl library reaches the server as TEAL_SERVER_TL, auto by leaving it unset`() {
+        assertEquals(emptyMap<String, String>(), TlLibrary().environment())
+        assertEquals(mapOf("TEAL_SERVER_TL" to "bundled"), TlLibrary(TlLibrary.Source.BUNDLED, "/x/tl.lua").environment())
+        assertEquals(mapOf("TEAL_SERVER_TL" to "/x/tl.lua"), TlLibrary(TlLibrary.Source.FILE, " /x/tl.lua ").environment())
     }
 
     @Test
-    fun `the pinned tl version is read from tl_pin`() {
-        assertEquals("0.24.8", TealServerScripts.parseTlPin("return \"0.24.8\"\n"))
-    }
-
-    @Test
-    fun `Lua's error is cut down to its first meaningful line`() {
-        val stderr = """
-            /usr/bin/lua: (command line):1: module 'tl' not found:
-            	no field package.preload['tl']
-            	no file '/usr/local/share/lua/5.4/tl.lua'
+    fun `a failed check is cut down to its first line, without the program name`() {
+        val stderr = "teal-server: cannot load tl from /x/tl.lua: cannot open /x/tl.lua\n"
+        assertEquals("cannot load tl from /x/tl.lua: cannot open /x/tl.lua", TealLuaRuntime.errorLine(stderr, "/usr/bin/lua"))
+        val uncaught = """
+            /usr/bin/lua: /tmp/s/server.lua:3: attempt to call a nil value
             stack traceback:
         """.trimIndent()
-        assertEquals("module 'tl' not found", TealLuaRuntime.errorLine(stderr, "/usr/bin/lua"))
-        assertEquals(
-            "/rocks/tl.lua:12: attempt to assign to const variable 'entry'",
-            TealLuaRuntime.errorLine("lua: /rocks/tl.lua:12: attempt to assign to const variable 'entry'\n", "lua"),
-        )
+        assertEquals("/tmp/s/server.lua:3: attempt to call a nil value", TealLuaRuntime.errorLine(uncaught, "/usr/bin/lua"))
         assertNull(TealLuaRuntime.errorLine("\n  \n", "lua"))
     }
 
     @Test
-    fun `the probe reads tl's version, or the reason there is none`() {
+    fun `the probe runs the server's check and reports its line, or its error`() {
         assumeFalse(SystemInfo.isWindows, "the fake interpreters are shell scripts")
-        val current = script("current", "printf '0.24.9'")
-        val old = script("old", "printf '0.24.1'")
-        val bare = script(
-            "bare",
+        val server = File(tmp, "server.lua")
+        // Answers only to `<server> --check`, echoing the tl choice it was given.
+        val passing = script(
+            "passing",
             """
-            echo "${'$'}0: (command line):1: module 'tl' not found:" >&2
-            echo "	no field package.preload['tl']" >&2
+            [ "${'$'}1" = "${server.absolutePath}" ] && [ "${'$'}2" = "--check" ] || exit 2
+            printf 'Lua 5.4; tl 0.24.9 (%s)\n' "${'$'}TEAL_SERVER_TL"
+            """.trimIndent(),
+        )
+        val failing = script(
+            "failing",
+            """
+            echo "teal-server: tl 0.0.1 at /x/tl.lua is too old, this server needs tl 0.24.8 or newer" >&2
             exit 1
             """.trimIndent(),
         )
-        val environment = mapOf("LUA_PATH" to "/rocks/?.lua")
+        val environment = mapOf("TEAL_SERVER_TL" to "bundled")
 
-        assertEquals(Runtime(current, environment, "0.24.9"), TealLuaRuntime.probe(current, environment, "0.24.8"))
-        assertEquals(Failure.TlTooOld(old, "0.24.1", "0.24.8"), TealLuaRuntime.probe(old, emptyMap(), "0.24.8"))
-        assertEquals(Failure.TlMissing(bare, "module 'tl' not found"), TealLuaRuntime.probe(bare, emptyMap(), "0.24.8"))
+        assertEquals(
+            Runtime(passing, environment, "Lua 5.4; tl 0.24.9 (bundled)"),
+            TealLuaRuntime.probe(passing, environment, server),
+        )
+        assertEquals(
+            Failure.CheckFailed(failing, "tl 0.0.1 at /x/tl.lua is too old, this server needs tl 0.24.8 or newer"),
+            TealLuaRuntime.probe(failing, emptyMap(), server),
+        )
         val missing = File(tmp, "missing").path
-        assertTrue(TealLuaRuntime.probe(missing, emptyMap(), "0.24.8") is Failure.NotRunnable)
+        assertTrue(TealLuaRuntime.probe(missing, emptyMap(), server) is Failure.NotRunnable)
     }
 
     private fun script(name: String, body: String): String =

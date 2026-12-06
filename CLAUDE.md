@@ -26,13 +26,14 @@ to Lua. Vocabulary in `CONTEXT.md`, decisions in `docs/adr/` (read both before d
 ./gradlew test buildPlugin
 ```
 
-- Needs `lua` with the `tl` rock at exactly `tlVersion` (`gradle.properties`), `cyan`, JDK 17+.
-- `cyan build` at the repo root type-checks the server without Gradle. `tlconfig.lua` turns
+- Needs `lua` (5.1 to 5.5 or LuaJIT) and a JDK 17+ to run Gradle; no LuaRocks. `tl` is vendored in
+  `third_party/tl/` (byte-exact, don't edit); `scripts/teal-build.lua` compiles with it (ADR 0002 amendment).
+- `./gradlew compileTeal` type-checks the server alone. `tlconfig.lua` turns
   most warnings into errors, so an unused local fails the build.
-- Server tests `assumeTrue` a working `lua` + `tl` and skip otherwise: a green run without
+- Server tests `assumeTrue` a working `lua` and skip otherwise: a green run without
   them proves nothing about the server. Report it as unverified.
 - Generated output (`tl_pin.lua`, `files.txt`, the compiled scripts) lands in
-  `build/generated/`; never commit Lua for the server.
+  `build/generated/`; never commit Lua for the server (vendored `tl.lua` aside).
 - Target is Lua 5.1 codegen with no compat shim: the server must run on Lua 5.1 to 5.5 and
   LuaJIT, with no native modules.
 

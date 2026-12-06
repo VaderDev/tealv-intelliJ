@@ -14,6 +14,8 @@ class TealSettings : SimplePersistentStateComponent<TealSettings.SettingsState>(
 
     class SettingsState : BaseState() {
         var luaInterpreter by string()
+        var tlSource by enum(TlLibrary.Source.AUTO)
+        var tlFile by string()
     }
 
     /** Path of the Lua interpreter that runs the Teal server; blank to auto-detect. */
@@ -22,6 +24,22 @@ class TealSettings : SimplePersistentStateComponent<TealSettings.SettingsState>(
         set(value) {
             state.luaInterpreter = value.trim().ifEmpty { null }
         }
+
+    var tlSource: TlLibrary.Source
+        get() = state.tlSource
+        set(value) {
+            state.tlSource = value
+        }
+
+    /** The tl.lua for [TlLibrary.Source.FILE]; kept while another source is chosen. */
+    var tlFile: String
+        get() = state.tlFile.orEmpty()
+        set(value) {
+            state.tlFile = value.trim().ifEmpty { null }
+        }
+
+    val tlLibrary: TlLibrary
+        get() = TlLibrary(tlSource, tlFile)
 
     companion object {
         fun getInstance(): TealSettings = service()

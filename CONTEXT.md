@@ -8,10 +8,15 @@ Domain glossary for the teal-intellij project: an IntelliJ-family plugin bringin
 A statically-typed superset of Lua. The language itself — not the plugin, not any tool. Source files use the `.tl` extension.
 
 **`tl`**
-The reference Teal compiler and typechecker, shipped as a LuaRocks rock (`luarocks install tl`). It is both a CLI (`tl check` typechecks a file) and a Lua library (`tl.check`, the type report). The [Teal server](#teal-server) uses the library. The CLI doesn't speak the Language Server Protocol, and its diagnostic output is plain line:col text, not machine-friendly JSON (see [teal-language/tl#441](https://github.com/teal-language/tl/issues/441), open/unresolved).
+The reference Teal compiler and typechecker, distributed as a LuaRocks rock (`luarocks install tl`) and as a single file, `tl.lua`, which this project vendors and bundles (the **bundled `tl`**). It is both a CLI (`tl check` typechecks a file) and a Lua library (`tl.check`, the type report). The [Teal server](#teal-server) uses the library. The CLI doesn't speak the Language Server Protocol, and its diagnostic output is plain line:col text, not machine-friendly JSON (see [teal-language/tl#441](https://github.com/teal-language/tl/issues/441), open/unresolved).
 
 **`cyan`**
 An independent Teal build-tool/project manager that depends on `tl` as a library (not a fork of `tl`). `tl`'s own README recommends it for whole-project builds instead of invoking `tl` per file.
+This project no longer builds with it: `scripts/teal-build.lua` drives the vendored `tl` instead (ADR 0002 amendment).
+
+**bundled `tl`**
+The copy of `tl.lua` shipped beside the [Teal server](#teal-server), at the version the server is type-checked against. The server uses it when the user's Lua has no `tl` at least that new, or when the settings say so.
+_Avoid_: "embedded tl", "default tl".
 
 **teal-language-server**
 An existing third-party Language Server Protocol implementation for Teal ([teal-language/teal-language-server](https://github.com/teal-language/teal-language-server), MIT, LuaRocks-distributed). The companion plugin used to delegate to it. It was replaced by the [Teal server](#teal-server) (see the third amendment to [ADR 0001](docs/adr/0001-lsp-client-architecture-for-teal-plugin.md)), and it is no longer a dependency.

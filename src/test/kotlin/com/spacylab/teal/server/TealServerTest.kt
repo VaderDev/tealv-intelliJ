@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.net.URI
 import java.util.concurrent.LinkedBlockingQueue
@@ -22,8 +23,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * Integration test for the Teal server in `src/main/teal` (ADR 0001, third
  * amendment; compiled to Lua, ADR 0002), driven as a real `lua server.lua` process over
  * raw stdio. Finds lua the way the plugin does ([TealLuaRuntime]), so a Gradle
- * daemon started by an IDE still runs it; skipped only if no lua with the `tl`
- * rock can be found at all.
+ * daemon started by an IDE still runs it; skipped only if no usable lua can be
+ * found at all.
  */
 @Timeout(30, unit = TimeUnit.SECONDS)
 class TealServerTest {
@@ -34,6 +35,9 @@ class TealServerTest {
     private lateinit var process: Process
     private lateinit var projectRoot: File
     private lateinit var scriptDir: File
+
+    @TempDir
+    lateinit var tmp: File
 
     /** [prepare] writes project files before the server starts and reads tlconfig.lua. */
     private fun start(env: Map<String, String> = emptyMap(), prepare: (File) -> Unit = {}): JsonObject {
@@ -85,23 +89,34 @@ class TealServerTest {
     }
 
     @Test
-    fun `a tl older than the pinned version is refused at startup`() {
-        val runtime = luaRuntime()
-        scriptDir = File.createTempFile("teal-server-scripts", "").apply { delete() }
-        val script = TealServerScripts.extractTo(scriptDir)
-        val fakeTl = File(scriptDir, "fake").apply { mkdirs() }
-        File(fakeTl, "tl.lua").writeText("return { version = function() return \"0.0.1\" end }\n")
+    fun `initialize works with the bundled tl`() {
+        val result = start(mapOf("TEAL_SERVER_TL" to "bundled")).getAsJsonObject("result")
+        assertEquals("tl $bundledTlVersion", result.getAsJsonObject("serverInfo").get("version").asString)
+    }
 
-        process = ProcessBuilder(runtime.lua, script.absolutePath)
-            .redirectErrorStream(true)
-            .apply { environment().putAll(runtime.environment + ("LUA_PATH" to "${fakeTl.absolutePath}/?.lua;;")) }
-            .start()
-        process.outputStream.close()
-        val output = process.inputStream.bufferedReader().readText()
+    @Test
+    fun `--check reports the Lua and the bundled tl`() {
+        val (exitCode, output) = runCheck(mapOf("TEAL_SERVER_TL" to "bundled"))
+        assertEquals(0, exitCode, output)
+        assertTrue(Regex("""Lua 5\.\d; tl \Q$bundledTlVersion\E \(bundled\)""").matches(output.trim()), output)
+    }
 
-        assertTrue(process.waitFor(10, TimeUnit.SECONDS))
-        assertEquals(1, process.exitValue(), output)
-        assertTrue(output.contains("tl 0.0.1 is too old"), output)
+    @Test
+    fun `an installed tl older than the bundled one is passed over for it`() {
+        val path = "${fakeTl("0.0.1").parent}/?.lua;;"
+        // Lua 5.2+ reads LUA_PATH_5_x ahead of LUA_PATH, so a machine's own versioned one would win.
+        val luaPaths = (listOf("LUA_PATH") + (1..5).map { "LUA_PATH_5_$it" }).associateWith { path }
+        val (exitCode, output) = runCheck(luaPaths + ("TEAL_SERVER_TL" to "auto"))
+        assertEquals(0, exitCode, output)
+        assertTrue(output.contains("tl $bundledTlVersion (bundled; installed tl 0.0.1 is older than"), output)
+    }
+
+    @Test
+    fun `a chosen tl file older than the bundled one is refused`() {
+        val tl = fakeTl("0.0.1")
+        val (exitCode, output) = runCheck(mapOf("TEAL_SERVER_TL" to tl.absolutePath))
+        assertEquals(1, exitCode, output)
+        assertTrue(output.contains("tl 0.0.1 at ${tl.absolutePath} is too old"), output)
     }
 
     @Test
@@ -141,6 +156,15 @@ class TealServerTest {
         val error = errors[0].asJsonObject
         assertEquals("invalid token '$'", error.get("message").asString)
         assertEquals(12, error.getAsJsonObject("range").getAsJsonObject("start").get("character").asInt)
+    }
+
+    // Comments and \u{...} reach table.move and utf8.char in tl.lua, which Lua 5.1 and 5.2 lack.
+    @Test
+    fun `a file with comments and unicode escapes checks clean on every Lua`() {
+        start()
+        val uri = open("main.tl", "-- a comment\nlocal s = \"\\u{48}\\u{e9}\\u{20AC}\\u{1F600}\" -- trailing\nprint(s)\n")
+
+        assertEquals(0, diagnosticsFor(uri).size())
     }
 
     @Test
@@ -1067,9 +1091,36 @@ class TealServerTest {
     private fun fileUri(file: File): String =
         URI("file", "", file.absolutePath.replace(File.separatorChar, '/'), null).toString()
 
+    /** Runs `server.lua --check` with [env] over the runtime's environment; the exit code and all output. */
+    private fun runCheck(env: Map<String, String>): Pair<Int, String> {
+        val runtime = luaRuntime()
+        scriptDir = File.createTempFile("teal-server-scripts", "").apply { delete() }
+        val script = TealServerScripts.extractTo(scriptDir)
+        val process = ProcessBuilder(runtime.lua, script.absolutePath, "--check")
+            .redirectErrorStream(true)
+            .apply { environment().putAll(runtime.environment + env) }
+            .start()
+        process.outputStream.close()
+        val output = process.inputStream.bufferedReader().readText()
+        assertTrue(process.waitFor(10, TimeUnit.SECONDS))
+        return process.exitValue() to output
+    }
+
+    private fun fakeTl(version: String): File =
+        File(tmp, "fake/tl.lua").apply {
+            parentFile.mkdirs()
+            writeText("return { version = function() return \"$version\" end }\n")
+        }
+
+    // tl_pin.lua holds the bundled version: `return "0.24.8"`.
+    private val bundledTlVersion: String by lazy {
+        val pin = javaClass.getResource("/teal-server/tl_pin.lua")!!.readText()
+        Regex(""""([^"]+)"""").find(pin)!!.groupValues[1]
+    }
+
     private fun luaRuntime(): TealLuaRuntime.Runtime {
         val result = TealLuaRuntime.resolve()
-        assumeTrue(result is TealLuaRuntime.Result.Found, "no lua with the tl rock here ($result); skipping")
+        assumeTrue(result is TealLuaRuntime.Result.Found, "no usable lua here ($result); skipping")
         return (result as TealLuaRuntime.Result.Found).runtime
     }
 }

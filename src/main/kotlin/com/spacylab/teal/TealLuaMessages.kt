@@ -18,14 +18,13 @@ internal object TealLuaMessages {
         is Result.LuaMissing -> "Lua not found"
         is Result.Unusable -> when (failed.failures.first()) {
             is Failure.NotRunnable -> "Lua can't be run"
-            is Failure.TlMissing -> "The tl library isn't installed"
-            is Failure.TlTooOld -> "The tl library is too old"
+            is Failure.CheckFailed -> "The Teal server can't start"
         }
     }
 
     /** One line on what resolution yields. */
     fun summary(result: Result): String = when (result) {
-        is Result.Found -> File(result.runtime.lua).let { "${it.name} at ${it.parent}, tl ${result.runtime.tlVersion}" }
+        is Result.Found -> File(result.runtime.lua).let { "${it.name} at ${it.parent}: ${result.runtime.check}" }
         is Result.LuaMissing ->
             "No Lua interpreter on PATH" + if (result.loginShell) " or the login shell's PATH" else ""
         is Result.Unusable -> {
@@ -63,27 +62,26 @@ internal object TealLuaMessages {
 
     private fun describe(failure: Failure): String = when (failure) {
         is Failure.NotRunnable -> "${failure.lua} can't be run: ${failure.reason}"
-        is Failure.TlMissing -> "${failure.lua} can't load tl: ${failure.error}"
-        is Failure.TlTooOld ->
-            "${failure.lua} has tl ${failure.version}, the Teal server needs ${failure.minimum} or newer"
+        is Failure.CheckFailed -> "${failure.lua} can't run the Teal server: ${failure.error}"
     }
 
     private fun fix(failed: Result.Failed): String {
         val remedy = when (failed) {
-            is Result.LuaMissing -> "${installLua()}, then `luarocks install tl`, and restart the IDE."
+            is Result.LuaMissing -> "${installLua()} and restart the IDE."
             is Result.Unusable -> when (failed.failures.first()) {
                 is Failure.NotRunnable -> "Check that the interpreter runs."
-                is Failure.TlMissing -> "Install tl for that interpreter with `luarocks install tl`."
-                is Failure.TlTooOld -> "Update it with `luarocks install tl`."
+                // The server's own error already says what to change.
+                is Failure.CheckFailed -> null
             }
         }
-        return "$remedy The Lua interpreter can be set in $SETTINGS_LOCATION."
+        return listOfNotNull(remedy, "The Lua interpreter and the tl library can be set in $SETTINGS_LOCATION.")
+            .joinToString(" ")
     }
 
     private fun installLua(): String = when {
-        SystemInfo.isMac -> "Install Lua and LuaRocks (`brew install lua luarocks`)"
-        SystemInfo.isWindows -> "Install Lua and LuaRocks"
-        else -> "Install Lua and LuaRocks with your distribution's package manager"
+        SystemInfo.isMac -> "Install Lua (`brew install lua`)"
+        SystemInfo.isWindows -> "Install Lua"
+        else -> "Install Lua with your distribution's package manager"
     }
 
     private val command = Regex("`([^`]+)`")

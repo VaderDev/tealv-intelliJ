@@ -3,14 +3,15 @@ package com.spacylab.teal
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.openapi.util.SystemInfo
 import com.spacylab.teal.server.TealServerScripts
+import java.io.File
 import java.io.InputStream
-import java.math.BigInteger
+import java.nio.file.Files
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 
 /**
- * How to run the Teal server: a Lua interpreter that loads the `tl` rock at a supported
- * version, plus any environment it needs to find it. [LuaDiscovery] holds the search rules.
+ * How to run the Teal server: a Lua interpreter that passes the server's own `--check`, plus the
+ * environment it needs (TEAL_SERVER_TL, LUA_PATH...). [LuaDiscovery] holds the search rules.
  *
  * IntelliJ launched from the Dock/Finder/Toolbox (not a terminal) inherits a minimal
  * environment on macOS: PATH is typically /usr/bin:/bin:/usr/sbin:/sbin, missing Homebrew's
@@ -25,20 +26,19 @@ object TealLuaRuntime {
         val lua: String
     }
 
+    /** [check]: the server's `--check` line, e.g. "Lua 5.4; tl 0.24.8 (bundled)". */
     data class Runtime(
         override val lua: String,
         val environment: Map<String, String>,
-        val tlVersion: String,
+        val check: String,
     ) : Probe
 
     sealed interface Failure : Probe {
         /** Missing, not executable, failed to start or hung. */
         data class NotRunnable(override val lua: String, val reason: String) : Failure
 
-        /** [error]: the first line of Lua's own error, e.g. "module 'tl' not found". */
-        data class TlMissing(override val lua: String, val error: String) : Failure
-
-        data class TlTooOld(override val lua: String, val version: String, val minimum: String) : Failure
+        /** [error]: the first line of the server's error, e.g. "tl 0.20.0 at /x/tl.lua is too old, ...". */
+        data class CheckFailed(override val lua: String, val error: String) : Failure
     }
 
     sealed interface Result {
@@ -55,38 +55,46 @@ object TealLuaRuntime {
 
     private const val PROBE_TIMEOUT_SECONDS = 10L
 
-    private data class Cached(val configured: String, val runtime: Runtime)
+    private data class Cached(val lua: String, val tl: TlLibrary, val runtime: Runtime)
 
     @Volatile
     private var cached: Cached? = null
 
     /**
-     * Resolves the runtime for the [configured] interpreter path, blank to auto-detect.
-     * Only success is cached, so a new setting or a fresh `tl` install shows on the next server start.
+     * Resolves the runtime for the [lua] interpreter path (blank to auto-detect) and [tl] library.
+     * Only success is cached, so a new setting or a fresh Lua install shows on the next server start.
      */
-    fun resolve(configured: String = ""): Result {
-        val key = configured.trim()
-        cached?.takeIf { it.configured == key }?.let { return Result.Found(it.runtime) }
-        return detect(key).also { if (it is Result.Found) cached = Cached(key, it.runtime) }
+    fun resolve(lua: String = "", tl: TlLibrary = TlLibrary()): Result {
+        val configured = lua.trim()
+        cached?.takeIf { it.lua == configured && it.tl == tl }?.let { return Result.Found(it.runtime) }
+        return detect(configured, tl).also { if (it is Result.Found) cached = Cached(configured, tl, it.runtime) }
     }
 
     /** Like [resolve], bypassing the cache. Spawns processes; keep it off the EDT. */
-    fun detect(configured: String = ""): Result =
-        LuaDiscovery(
-            windows = SystemInfo.isWindows,
-            path = System.getenv("PATH"),
-            loginShellEnvironment = ::loginShellEnvironment,
-            probe = { lua, environment -> probe(lua, environment, TealServerScripts.pinnedTlVersion) },
-        ).resolve(configured.trim())
+    fun detect(lua: String = "", tl: TlLibrary = TlLibrary()): Result {
+        val scripts = Files.createTempDirectory("teal-server-check").toFile()
+        try {
+            val server = TealServerScripts.extractTo(scripts)
+            val tlEnvironment = tl.environment()
+            return LuaDiscovery(
+                windows = SystemInfo.isWindows,
+                path = System.getenv("PATH"),
+                loginShellEnvironment = ::loginShellEnvironment,
+                probe = { candidate, environment -> probe(candidate, environment + tlEnvironment, server) },
+            ).resolve(lua.trim())
+        } finally {
+            scripts.deleteRecursively()
+        }
+    }
 
     fun invalidate() {
         cached = null
     }
 
-    /** Asks [lua] for its `tl` version and holds it against [minimumTl]. */
-    internal fun probe(lua: String, environment: Map<String, String>, minimumTl: String): Probe {
+    /** Runs [server] with `--check` on [lua]: it loads tl and every module as a real start would. */
+    internal fun probe(lua: String, environment: Map<String, String>, server: File): Probe {
         val process = try {
-            GeneralCommandLine(lua, "-e", "io.write(require('tl').version())")
+            GeneralCommandLine(lua, server.absolutePath, "--check")
                 .withEnvironment(environment)
                 .createProcess()
         } catch (e: Exception) {
@@ -95,41 +103,22 @@ object TealLuaRuntime {
         val output = capture(process)
             ?: return Failure.NotRunnable(lua, "no answer within $PROBE_TIMEOUT_SECONDS s")
         if (output.exitCode != 0) {
-            return Failure.TlMissing(lua, errorLine(output.stderr, lua) ?: "exit code ${output.exitCode}")
+            return Failure.CheckFailed(lua, errorLine(output.stderr, lua) ?: "exit code ${output.exitCode}")
         }
-        val version = output.stdout.trim()
-        return if (isOlder(version, minimumTl)) Failure.TlTooOld(lua, version, minimumTl) else Runtime(lua, environment, version)
+        return Runtime(lua, environment, output.stdout.trim())
     }
 
-    private val chunkPrefix = Regex("""^.*?\(command line\):\d+:\s*""")
-
     /**
-     * The gist of a `lua -e` failure:
-     * "lua: (command line):1: module 'tl' not found:" -> "module 'tl' not found".
-     * An error raised inside a module keeps its location.
+     * The gist of a failed check, either the server's own message or Lua's:
+     * "teal-server: cannot load the bundled tl: ..." -> "cannot load the bundled tl: ...",
+     * "/usr/bin/lua: server.lua:3: ..." -> "server.lua:3: ...".
      */
     internal fun errorLine(stderr: String, lua: String): String? =
         stderr.lineSequence()
             .map { it.trim() }
             .firstOrNull { it.isNotEmpty() }
             ?.removePrefix("$lua: ")
-            ?.replace(chunkPrefix, "")
-            ?.removeSuffix(":")
-
-    /** Numeric-part comparison, as the server does at startup: "0.24.8+dev" is not older than "0.24.8". */
-    internal fun isOlder(version: String, minimum: String): Boolean {
-        val have = numericParts(version)
-        val need = numericParts(minimum)
-        for (k in 0 until maxOf(have.size, need.size)) {
-            val x = have.getOrElse(k) { BigInteger.ZERO }
-            val y = need.getOrElse(k) { BigInteger.ZERO }
-            if (x != y) return x < y
-        }
-        return false
-    }
-
-    private fun numericParts(version: String): List<BigInteger> =
-        Regex("""\d+""").findAll(version).map { it.value.toBigInteger() }.toList()
+            ?.removePrefix("teal-server: ")
 
     // LUA_PATH, LUA_CPATH and their versioned forms (LUA_PATH_5_4, ...) come from here, and PATH.
     private fun loginShellEnvironment(): Map<String, String>? {
