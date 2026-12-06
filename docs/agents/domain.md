@@ -4,43 +4,25 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## Before exploring, read these
 
-- **`CONTEXT.md`** at the repo root, or
-- **`CONTEXT-MAP.md`** at the repo root if it exists: it points at one `CONTEXT.md` per context. Read each one relevant to the topic.
-- **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
+- **`CONTEXT.md`** at the repo root: the glossary. Single context; no `CONTEXT-MAP.md`.
+- **`docs/adr/`**: read the ADRs touching the area you're about to work in.
+  - [0001](../adr/0001-lsp-client-architecture-for-teal-plugin.md) - LSP-client architecture.
+    Four amendments since: Find Usages proxy, proxy as gap-filler, own Teal server replaces
+    teal-language-server (proxy retired), semantic highlighting over the TextMate route. Read
+    to the end; the early body describes a setup that no longer exists.
+  - [0002](../adr/0002-teal-server-written-in-teal.md) - the server is Teal, compiled with
+    cyan, pinned to one `tl` version.
 
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
+## Recording decisions
 
-## File structure
-
-Single-context repo (most repos):
-
-```
-/
-├── CONTEXT.md
-├── docs/adr/
-│   ├── 0001-event-sourced-orders.md
-│   └── 0002-postgres-for-write-model.md
-└── src/
-```
-
-Multi-context repo (presence of `CONTEXT-MAP.md` at the root):
-
-```
-/
-├── CONTEXT-MAP.md
-├── docs/adr/                          ← system-wide decisions
-└── src/
-    ├── ordering/
-    │   ├── CONTEXT.md
-    │   └── docs/adr/                  ← context-specific decisions
-    └── billing/
-        ├── CONTEXT.md
-        └── docs/adr/
-```
+- A decision that refines an existing ADR's choice goes in as a numbered amendment appended
+  to that ADR (`**Fifth amendment: ...**`), with its rejected alternatives and consequences.
+  A new ADR is for a decision with its own subject (0002: the server's implementation language).
+- Specs in `.scratch/` link the ADR or amendment their decisions rest on.
 
 ## Use the glossary's vocabulary
 
-When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `CONTEXT.md`. Don't drift to synonyms the glossary explicitly avoids.
+When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `CONTEXT.md`. Don't drift to synonyms the glossary explicitly avoids: "Teal server", not "the LSP" or "teal-language-server"; "companion plugin", not "the plugin"; "method body", not "implementation".
 
 If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
 
@@ -48,4 +30,4 @@ If the concept you need isn't in the glossary yet, that's a signal: either you'r
 
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
-> _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
+> _Contradicts ADR 0001's third amendment (single `tl` env, rebuilt on save), but worth reopening because…_

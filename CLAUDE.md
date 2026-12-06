@@ -1,4 +1,51 @@
+# Teal for IntelliJ
+
+Companion IntelliJ plugin for Teal (`.tl`). Thin Kotlin shell around LSP4IJ; all language
+intelligence lives in the **Teal server**, an LSP server written in Teal and shipped compiled
+to Lua. Vocabulary in `CONTEXT.md`, decisions in `docs/adr/` (read both before designing).
+
+## Layout
+
+- `src/main/teal/` - the Teal server. `server.tl` dispatches; `features.tl` (hover, definition,
+  completion, Find Usages, Go to Implementation...), `semantic.tl`, `diagnostics.tl`,
+  `requires.tl` (missing-require quick fix, require targets) answer; `workspace.tl` owns
+  `tlconfig.lua`, open documents and the `tl` env; `lookup.tl` queries tokens and the type
+  report; `lsp.tl` holds the LSP records (declare only what the server reads or writes).
+- `src/main/kotlin/` - plugin side: LSP4IJ factory and `lua` discovery (`TealLuaRuntime`, also
+  used by the tests), script extraction, TextMate bundle, semantic colors, icon, spellchecker.
+- `src/main/resources/teal-textmate-bundle/` - vendored vscode-teal grammar, edited in place.
+  Every edit gets a row in `CHANGES-vscode-teal.md`.
+- `src/test/kotlin/.../server/TealServerTest.kt` - drives a real `lua server.lua` over stdio;
+  the default home for a new server test.
+- `src/test/teal/*_test.tl` - Lua-level unit tests for logic too fine-grained for LSP requests;
+  each needs a case in `TealServerLuaTest`.
+
+## Build and test
+
+```bash
+./gradlew test buildPlugin
+```
+
+- Needs `lua` with the `tl` rock at exactly `tlVersion` (`gradle.properties`), `cyan`, JDK 17+.
+- `cyan build` at the repo root type-checks the server without Gradle. `tlconfig.lua` turns
+  most warnings into errors, so an unused local fails the build.
+- Server tests `assumeTrue` a working `lua` + `tl` and skip otherwise: a green run without
+  them proves nothing about the server. Report it as unverified.
+- Generated output (`tl_pin.lua`, `files.txt`, the compiled scripts) lands in
+  `build/generated/`; never commit Lua for the server.
+- Target is Lua 5.1 codegen with no compat shim: the server must run on Lua 5.1 to 5.5 and
+  LuaJIT, with no native modules.
+
+## Releases
+
+Version bump commit ("Bump version to X.Y.Z"): `pluginVersion` in `gradle.properties` plus a
+user-facing line at the top of `changeNotes` in `build.gradle.kts`. When the feature set
+changes, also the feature list in `README.md` and the `<description>` in `plugin.xml`.
+
 ## Agent skills
+
+`.agents/skills/` holds the skills (pinned in `skills-lock.json`); `.claude/skills/` symlinks
+into it. Vendored: don't edit them in place.
 
 ### Issue tracker
 
