@@ -241,8 +241,10 @@ sourceSets.test {
 }
 
 intellijPlatform {
+    // Indexing settings pages starts a headless IDE, which needs system fonts; a bare container
+    // has none, so it opts out with tealSearchableOptions=false (settings search then misses the page).
+    buildSearchableOptions = providers.gradleProperty("tealSearchableOptions").map(String::toBoolean).orElse(true)
     pluginConfiguration {
-        name = "Teal"
         version = providers.gradleProperty("pluginVersion")
         ideaVersion {
             sinceBuild = providers.gradleProperty("pluginSinceBuild")
