@@ -2,11 +2,11 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-06 (0.9.0 bumped; type references, built-in type and stdlib colors, require keyword, uncommitted).
+Last updated: 2026-12-06 (0.9.1 bumped).
 
 ## Next step
 
-**Publish 0.9.0** (user): first Marketplace upload as a new plugin, id `com.vaderdev.teal`, zip from
+**Publish 0.9.1** (user): first Marketplace upload as a new plugin, id `com.vaderdev.teal`, zip from
 `./gradlew buildPlugin` on Windows (has the settings-search index). Push `main` first.
 
 ## Then
@@ -41,7 +41,7 @@ Last updated: 2026-12-06 (0.9.0 bumped; type references, built-in type and stdli
 
 ## Done
 
-Unreleased (after 0.9.0):
+Released in 0.9.1 (on `main`, 2026-12-06), tests green on Linux; Windows and the IDE not checked yet:
 
 - Type names: declaration is Class name, every other use Class reference (enum, type alias too;
   interfaces keep Interface name for both, the platform has no reference key for them).
