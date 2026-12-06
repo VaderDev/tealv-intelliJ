@@ -1,4 +1,4 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
 import org.jetbrains.plugins.textmate.language.syntax.lexer.TextMateScope
 import org.junit.jupiter.api.Assertions.assertFalse

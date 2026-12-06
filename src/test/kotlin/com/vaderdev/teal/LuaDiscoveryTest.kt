@@ -1,10 +1,10 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
 import com.intellij.openapi.util.SystemInfo
-import com.spacylab.teal.TealLuaRuntime.Failure
-import com.spacylab.teal.TealLuaRuntime.Probe
-import com.spacylab.teal.TealLuaRuntime.Result
-import com.spacylab.teal.TealLuaRuntime.Runtime
+import com.vaderdev.teal.TealLuaRuntime.Failure
+import com.vaderdev.teal.TealLuaRuntime.Probe
+import com.vaderdev.teal.TealLuaRuntime.Result
+import com.vaderdev.teal.TealLuaRuntime.Runtime
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail

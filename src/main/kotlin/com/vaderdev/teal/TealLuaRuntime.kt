@@ -1,8 +1,8 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.openapi.util.SystemInfo
-import com.spacylab.teal.server.TealServerScripts
+import com.vaderdev.teal.server.TealServerScripts
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files

@@ -1,7 +1,7 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
 import com.intellij.openapi.editor.DefaultLanguageHighlighterColors as Colors
-import com.spacylab.teal.TealSemanticTokensColorsProvider.Companion.colorFor
+import com.vaderdev.teal.TealSemanticTokensColorsProvider.Companion.colorFor
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 

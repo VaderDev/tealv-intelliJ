@@ -1,4 +1,4 @@
-package com.spacylab.teal.server
+package com.vaderdev.teal.server
 
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.redhat.devtools.lsp4ij.server.OSProcessStreamConnectionProvider

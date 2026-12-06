@@ -1,4 +1,4 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
 import com.intellij.openapi.editor.DefaultLanguageHighlighterColors as Colors
 import com.intellij.openapi.editor.colors.TextAttributesKey

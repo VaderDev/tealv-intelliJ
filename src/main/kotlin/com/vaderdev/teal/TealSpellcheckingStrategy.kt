@@ -1,4 +1,4 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
 import com.intellij.psi.PsiElement
 import com.intellij.spellchecker.tokenizer.SpellcheckingStrategy

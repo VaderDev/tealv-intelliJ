@@ -1,4 +1,4 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.diagnostic.Logger

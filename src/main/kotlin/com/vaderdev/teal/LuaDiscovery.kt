@@ -1,9 +1,9 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
-import com.spacylab.teal.TealLuaRuntime.Failure
-import com.spacylab.teal.TealLuaRuntime.Probe
-import com.spacylab.teal.TealLuaRuntime.Result
-import com.spacylab.teal.TealLuaRuntime.Runtime
+import com.vaderdev.teal.TealLuaRuntime.Failure
+import com.vaderdev.teal.TealLuaRuntime.Probe
+import com.vaderdev.teal.TealLuaRuntime.Result
+import com.vaderdev.teal.TealLuaRuntime.Runtime
 import java.io.File
 
 /**

@@ -1,9 +1,9 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
 import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.util.text.StringUtil
-import com.spacylab.teal.TealLuaRuntime.Failure
-import com.spacylab.teal.TealLuaRuntime.Result
+import com.vaderdev.teal.TealLuaRuntime.Failure
+import com.vaderdev.teal.TealLuaRuntime.Result
 import java.io.File
 
 /**

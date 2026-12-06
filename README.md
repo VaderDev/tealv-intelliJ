@@ -1,4 +1,6 @@
-# Teal for IntelliJ
+# Teal V for IntelliJ
+
+Forked from Spacylab's [teal-intellij](https://github.com/Spacylab/teal-intellij).
 
 A companion IntelliJ plugin bringing Teal (`.tl`) support to IntelliJ IDEA: syntax and semantic highlighting, inline diagnostics, hover, go-to-definition, completion, signature help, Find Usages, Go to Implementation and a missing-require quick fix. Architecture and rationale: [ADR 0001](docs/adr/0001-lsp-client-architecture-for-teal-plugin.md).
 

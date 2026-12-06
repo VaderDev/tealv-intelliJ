@@ -1,7 +1,7 @@
-package com.spacylab.teal.server
+package com.vaderdev.teal.server
 
 import com.google.gson.JsonParser
-import com.spacylab.teal.TealLuaRuntime
+import com.vaderdev.teal.TealLuaRuntime
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue

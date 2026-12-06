@@ -1,4 +1,4 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
 import com.intellij.ide.FileIconProvider
 import com.intellij.openapi.project.Project

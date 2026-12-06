@@ -1,4 +1,4 @@
-package com.spacylab.teal.server
+package com.vaderdev.teal.server
 
 import java.io.File
 

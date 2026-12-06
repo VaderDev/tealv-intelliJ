@@ -1,4 +1,4 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
 import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
@@ -7,8 +7,8 @@ import com.intellij.openapi.project.Project
 import com.redhat.devtools.lsp4ij.LanguageServerFactory
 import com.redhat.devtools.lsp4ij.client.LanguageClientImpl
 import com.redhat.devtools.lsp4ij.server.StreamConnectionProvider
-import com.spacylab.teal.TealLuaRuntime.Result
-import com.spacylab.teal.server.TealServerConnectionProvider
+import com.vaderdev.teal.TealLuaRuntime.Result
+import com.vaderdev.teal.server.TealServerConnectionProvider
 
 class TealLanguageServerFactory : LanguageServerFactory {
 

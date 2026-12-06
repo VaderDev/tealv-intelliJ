@@ -1,4 +1,4 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
@@ -19,7 +19,7 @@ import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.layout.selected
 import com.redhat.devtools.lsp4ij.LanguageServerManager
-import com.spacylab.teal.TlLibrary.Source
+import com.vaderdev.teal.TlLibrary.Source
 import java.awt.event.ItemEvent
 import java.util.concurrent.atomic.AtomicInteger
 import javax.swing.JLabel

@@ -1,4 +1,4 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
 import com.intellij.util.containers.Interner
 import org.jetbrains.plugins.textmate.language.TextMateLanguageDescriptor

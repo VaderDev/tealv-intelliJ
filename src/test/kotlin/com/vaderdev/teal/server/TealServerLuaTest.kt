@@ -1,6 +1,6 @@
-package com.spacylab.teal.server
+package com.vaderdev.teal.server
 
-import com.spacylab.teal.TealLuaRuntime
+import com.vaderdev.teal.TealLuaRuntime
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test

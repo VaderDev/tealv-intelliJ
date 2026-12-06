@@ -1,4 +1,4 @@
-# Teal for IntelliJ
+# Teal V for IntelliJ
 
 Companion IntelliJ plugin for Teal (`.tl`). Thin Kotlin shell around LSP4IJ; all language
 intelligence lives in the **Teal server**, an LSP server written in Teal and shipped compiled

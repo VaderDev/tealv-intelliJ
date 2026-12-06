@@ -1,4 +1,4 @@
-package com.spacylab.teal
+package com.vaderdev.teal
 
 /**
  * Which tl library the Teal server loads. The server makes the choice itself (`tl_select`),

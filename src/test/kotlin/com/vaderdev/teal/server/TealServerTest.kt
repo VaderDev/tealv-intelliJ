@@ -1,11 +1,11 @@
-package com.spacylab.teal.server
+package com.vaderdev.teal.server
 
 import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import com.spacylab.teal.TealLuaRuntime
+import com.vaderdev.teal.TealLuaRuntime
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue

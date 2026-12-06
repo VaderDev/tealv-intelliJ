@@ -1,4 +1,4 @@
-package com.spacylab.teal.server
+package com.vaderdev.teal.server
 
 import java.io.InputStream
 import java.io.OutputStream
