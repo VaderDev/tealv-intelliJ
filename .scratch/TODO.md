@@ -2,11 +2,14 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-06.
+Last updated: 2026-12-06 (CLion zip built).
 
 ## Next step
 
-**Windows checks in CLion** (user, with a plugin built from branch `windows-lua-only`):
+**Windows checks in CLion** (user, with a plugin built from branch `windows-lua-only`).
+Install: Settings | Plugins | gear | Install Plugin from Disk, pick
+`.build-linux\build\distributions\teal-intellij-0.8.1.zip` (container build, no settings-search index)
+or the `build\distributions` zip of a Windows `./gradlew buildPlugin`; restart CLion.
 
 1. Settings | Languages & Frameworks | Teal: the status line shows the Lua and tl in use. Auto with the
    hererocks variables set shows the installed tl; "Bundled with the plugin" shows `(bundled)` and
@@ -38,13 +41,13 @@ Then merge `windows-lua-only` into `main` (fast-forward) once the user is happy 
   starts from the Dock; the server quietly uses the bundled tl. Workaround: the "tl.lua file" setting.
 - Unexplained: `TealServerConnectionProviderTest` passed on Windows before the LSP line-ending fix
   although it reads the same framing. Look at it if anything framing-related comes back.
-- Container: `buildSearchableOptions` needs fonts (`pacman -S ttf-dejavu`); until then build with
-  `-x buildSearchableOptions`.
+- Container: `buildSearchableOptions` needs fonts (`pacman -S ttf-dejavu`); until then the
+  container's gradle-home sets `tealSearchableOptions=false`, so its zips miss the settings-search index.
 
 ## Working notes
 
 - Linux builds in this container go to `.build-linux/` only:
-  `GRADLE_USER_HOME=$PWD/.build-linux/gradle-home ./gradlew test buildPlugin -x buildSearchableOptions`.
+  `GRADLE_USER_HOME=$PWD/.build-linux/gradle-home ./gradlew test buildPlugin`.
   Never write into the Windows build dirs (`build/`, `.gradle/`, `.intellijPlatform/`, `.kotlin/`).
 - Server tests on other Lua versions: put a `lua` symlink to `lua5.1`/`lua5.2`/`lua5.3`/`luajit`
   first on PATH. All passed on 2026-12-06.
@@ -65,4 +68,6 @@ Committed on branch `windows-lua-only` (2026-12-06), all tests green on Linux an
   full test failure messages on the console.
 - Tests: Windows URI helper, `LUA_PATH_5_x` override, fail-fast server tests with stderr,
   `paths_test.tl`.
-- Research: breakpoints in `.tl` files (`.scratch/debugging/`).
+- Research: breakpoints in `.tl` files (`.scratch/debugging/`).- Plugin renamed to "Teal V" (`plugin.xml` only; the id stays `com.spacylab.teal`, so it replaces an
+  installed Teal). Language-facing labels (settings page, LSP server, notifications) stay "Teal".
+- Container builds skip the settings-search index via `tealSearchableOptions=false`.
