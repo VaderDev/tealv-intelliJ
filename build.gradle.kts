@@ -35,6 +35,11 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // Full message on the console: a server test's failure carries the server's stderr.
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
 
 /**

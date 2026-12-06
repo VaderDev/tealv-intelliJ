@@ -9,8 +9,8 @@ local record requires
    tl_files: function(root: string): {string}
 end
 
-local SEP = package.config:sub(1, 1)
-local WINDOWS = SEP == "\\"
+local paths = require("paths")
+local SEP, WINDOWS = paths.SEP, paths.WINDOWS
 
 -- `require("x")`, `require "x"`, `require('x')`; captures the module name.
 local REQUIRE_CALL = "%f[%w_]require%s*%(?%s*[\"']([^\"']+)[\"']"

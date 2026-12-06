@@ -11,6 +11,13 @@ end
 
 local input, output = io.stdin, io.stdout
 
+-- A native Windows Lua (paths.WINDOWS) has stdout in text mode, which writes
+-- every "\n" as "\r\n", and plain Lua can't switch it to binary. There "\n" is
+-- what puts LSP's "\r\n" on the wire; "\r\n" would arrive as "\r\r\n".
+-- MSYS2/Cygwin builds write bytes as they are. The JSON body has no raw
+-- newline, so only the header is affected.
+local EOL = require("paths").WINDOWS and "\n" or "\r\n"
+
 -- Returns the decoded message, or nil at end of input.
 function rpc.read(): any
    local length: integer
@@ -31,7 +38,7 @@ end
 function rpc.write(message: {string:any})
    message.jsonrpc = "2.0"
    local body = json.encode(message)
-   output:write("Content-Length: ", #body, "\r\n\r\n", body)
+   output:write("Content-Length: ", #body, EOL, EOL, body)
    output:flush()
 end
 

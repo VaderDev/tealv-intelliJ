@@ -14,6 +14,7 @@
 -- dropped whenever any text it saw may have changed.
 
 local tl = require("tl")
+local paths = require("paths")
 local uri = require("uri")
 local lsp = require("lsp")
 local requires = require("requires")
@@ -80,12 +81,7 @@ end
 
 local Workspace_mt: metatable<Workspace> = { __index = Workspace }
 
-local SEP = package.config:sub(1, 1)
-
-local function join(a: string, b: string): string
-   if b:sub(1, 1) == "/" or b:match("^%a:[/\\]") then return b end
-   return a .. SEP .. b
-end
+local SEP, join = paths.SEP, paths.join
 
 local function load_config(root: string): Workspace.Config
    local chunk = loadfile(join(root, "tlconfig.lua"))

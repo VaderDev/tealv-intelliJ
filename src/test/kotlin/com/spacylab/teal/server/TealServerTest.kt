@@ -33,6 +33,12 @@ class TealServerTest {
     private val nextId = AtomicInteger(1)
     private val incoming = LinkedBlockingQueue<JsonObject>()
     private lateinit var process: Process
+    private lateinit var reader: Thread
+    private val stderr = StringBuffer()
+
+    /** Why the reader stopped before end of output; null while it runs or after a clean end. */
+    @Volatile
+    private var readerFailure: Throwable? = null
     private lateinit var projectRoot: File
     private lateinit var scriptDir: File
 
@@ -49,15 +55,21 @@ class TealServerTest {
         val script = TealServerScripts.extractTo(scriptDir)
 
         process = ProcessBuilder(runtime.lua, script.absolutePath)
-            .redirectError(ProcessBuilder.Redirect.INHERIT)
             .apply { environment().putAll(runtime.environment + env) }
             .start()
         Thread({
-            while (true) {
-                val raw = LspFraming.readMessage(process.inputStream) ?: break
-                incoming.add(JsonParser.parseString(raw).asJsonObject)
+            process.errorStream.bufferedReader().forEachLine { stderr.append(it).append('\n') }
+        }, "teal-server-test-stderr").apply { isDaemon = true }.start()
+        reader = Thread({
+            try {
+                while (true) {
+                    val raw = LspFraming.readMessage(process.inputStream) ?: break
+                    incoming.add(JsonParser.parseString(raw).asJsonObject)
+                }
+            } catch (e: Exception) {
+                readerFailure = e
             }
-        }, "teal-server-test-reader").apply { isDaemon = true }.start()
+        }, "teal-server-test-reader").apply { isDaemon = true; start() }
 
         val response = request("initialize", mapOf(
             "processId" to null,
@@ -1081,15 +1093,28 @@ class TealServerTest {
         LspFraming.writeMessage(process.outputStream, gson.toJson(message))
     }
 
+    // Gives up as soon as the reader has stopped (server gone, or output it can't parse), not
+    // only at the timeout, and says why: a broken server otherwise costs every test the full wait.
     private fun next(matching: (JsonObject) -> Boolean): JsonObject {
-        while (true) {
-            val message = incoming.poll(10, TimeUnit.SECONDS) ?: error("timed out waiting for a server message")
-            if (matching(message)) return message
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (System.nanoTime() < deadline) {
+            val message = incoming.poll(100, TimeUnit.MILLISECONDS)
+            if (message != null) {
+                if (matching(message)) return message
+            } else if (!reader.isAlive) {
+                break
+            }
         }
+        val state = if (process.isAlive) "running" else "exited with ${process.exitValue()}"
+        val readerState = readerFailure?.let { "reader failed: $it" } ?: if (reader.isAlive) "reader waiting" else "end of output"
+        error("no matching server message; server $state, $readerState; stderr:\n$stderr")
     }
 
-    private fun fileUri(file: File): String =
-        URI("file", "", file.absolutePath.replace(File.separatorChar, '/'), null).toString()
+    // The shape LSP4IJ sends: D:\p\x.tl -> file:///D:/p/x.tl. URI rejects a path without a leading "/".
+    private fun fileUri(file: File): String {
+        val path = file.absolutePath.replace(File.separatorChar, '/')
+        return URI("file", "", if (path.startsWith("/")) path else "/$path", null).toString()
+    }
 
     /** Runs `server.lua --check` with [env] over the runtime's environment; the exit code and all output. */
     private fun runCheck(env: Map<String, String>): Pair<Int, String> {
