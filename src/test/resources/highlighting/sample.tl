@@ -26,3 +26,7 @@ function geometry.shapes.area<T>(shape: T, items: {string: Point}): number
   local n: integer = #items
   return n
 end
+
+local receipt = render(greet, cart)
+local pair = {greet, cart}
+local first = pair[greet]

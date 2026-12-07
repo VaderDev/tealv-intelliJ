@@ -13,6 +13,7 @@ IntelliJ colors a TextMate token only by a fixed set of scope prefixes, for exam
 | `type-arg` | every identifier between `<` `>` is `support.type` | `is` is a keyword; the rest goes through `type`, like any type |
 | `new-type-declaration` | the declared name is `support.type` | `entity.name.type` |
 | `enum-block` | the enum's name is `support.type` | `entity.name.type` |
+| `parentheses`, `brackets`, `table-constructor`, `table-type`, `function-args`, `function-signature`, `function-type` | brackets share their rule's scope with the unscoped text inside, so `(greet, cart)` lexes as `(` + `greet, cart)`; IntelliJ's TextMate brace matcher takes a token ending in `)` for a bracket and paints all of it as matched | each bracket is `meta.brace.round`/`square`/`curly` (no color), a token of its own |
 
 Not changed: field access (`a.b`) stays `variable.other`. No TextMate scope maps to IntelliJ's *Instance field* color, so fields get their color from the Teal server's semantic highlighting.
 

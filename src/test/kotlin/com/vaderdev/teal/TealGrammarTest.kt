@@ -58,6 +58,19 @@ class TealGrammarTest {
         assertEquals("function.arguments.teal", tokens.first { comma in it.first }.second)
     }
 
+    /**
+     * TextMateBraceMatcher takes any token starting with `(` for an opening bracket and paints the whole
+     * token as matched: `(greet, cart)` as one token lit up the entire argument list.
+     */
+    @Test
+    fun `every bracket is a token of its own`() {
+        val merged = tokens.filter { (range, scope) ->
+            range.count() > 1 && !scope.startsWith("comment") && !scope.startsWith("string") &&
+                text.substring(range).any { it in "()[]{}" }
+        }
+        assertEquals(emptyList<String>(), merged.map { text.substring(it.first) })
+    }
+
     @Test
     fun `built-in types are predefined symbols`() {
         assertEquals("support.type.teal", scopeOf("number"))
