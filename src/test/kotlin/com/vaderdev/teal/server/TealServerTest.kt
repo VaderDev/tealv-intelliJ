@@ -462,6 +462,90 @@ class TealServerTest {
         assertEquals("local x = = 1\nlocal y = 2\n", applyEdits(text, formatting(uri)))
     }
 
+    // --- on-type formatting ---------------------------------------------------------
+
+    @Test
+    fun `initialize advertises on-type formatting for Enter and closers`() {
+        val provider = start().getAsJsonObject("result").getAsJsonObject("capabilities")
+            .getAsJsonObject("documentOnTypeFormattingProvider")
+        assertEquals("\n", provider.get("firstTriggerCharacter").asString)
+        assertEquals(listOf("d", "e", "l", ")", "}", "]"), provider.getAsJsonArray("moreTriggerCharacter").map { it.asString })
+    }
+
+    @Test
+    fun `Enter indents the new line from the unfinished code above`() {
+        start()
+        // The editor's own guess at the new line's indent, which the server replaces.
+        assertEquals("local function f()\n   ", typed("local function f()\n|", "\n"))
+        assertEquals("local function f()\n   local s = a ..\n         ", typed("local function f()\n   local s = a ..\n|", "\n"))
+        assertEquals("local function f()\n   if a and\n         ", typed("local function f()\n   if a and\n  |", "\n"))
+        assertEquals("local x = foo(a,\n      ", typed("local x = foo(a,\n|", "\n"))
+        assertEquals("local t = {\n   a = 1,\n   ", typed("local t = {\n   a = 1,\n         |", "\n"))
+        assertEquals(
+            "local record R\n   f: function(self)\n   ",
+            typed("local record R\n   f: function(self)\n|", "\n"),
+        )
+        // Code after the caret moves along: Enter inside a call.
+        assertEquals("print(1)\nlocal y = g(a,\n      b)\n", typed("print(1)\nlocal y = g(a,\n|b)\n", "\n"))
+    }
+
+    @Test
+    fun `Enter follows the editor's indent unit`() {
+        start()
+        assertEquals("if a then\n\t", typed("if a then\n|", "\n", insertSpaces = false))
+    }
+
+    @Test
+    fun `a typed closer dedents its line, other letters change nothing`() {
+        start()
+        val body = "local function f()\n   if a then\n      b()\n"
+        assertEquals("${body}   end", typed("$body      end|", "d"))
+        assertEquals("${body}   else", typed("$body      else|", "e"))
+        assertEquals("local t = {\n   a = 1,\n}", typed("local t = {\n   a = 1,\n   }|", "}"))
+        assertEquals("$body      en", typed("$body      en|", "n"))
+        assertEquals("$body      ende", typed("$body      ende|", "e"))
+        assertEquals("$body      x = e", typed("$body      x = e|", "e"))
+    }
+
+    @Test
+    fun `Enter re-indents the line it leaves when it grew from a closer`() {
+        start()
+        // "end" dedented as typed, then became "ending".
+        assertEquals(
+            "local function f()\n   if a then\n      ending = 1\n      ",
+            typed("local function f()\n   if a then\n   ending = 1\n|", "\n"),
+        )
+    }
+
+    @Test
+    fun `Enter inside a long string changes nothing`() {
+        start()
+        assertEquals("local s = [[\n  abc\n", typed("local s = [[\n  abc\n|", "\n"))
+    }
+
+    @Test
+    fun `an edit is checked at the next message, not before an on-type request`() {
+        start()
+        val uri = open("t.tl", "local x = 1\n")
+        diagnosticsFor(uri)
+        notify("textDocument/didChange", mapOf(
+            "textDocument" to mapOf("uri" to uri, "version" to 2),
+            "contentChanges" to listOf(mapOf("text" to "local x: string = 1\n")),
+        ))
+        val id = nextId.getAndIncrement()
+        send(mapOf("jsonrpc" to "2.0", "id" to id, "method" to "textDocument/onTypeFormatting", "params" to mapOf(
+            "textDocument" to mapOf("uri" to uri),
+            "position" to mapOf("line" to 1, "character" to 0),
+            "ch" to "\n",
+            "options" to mapOf("tabSize" to 3, "insertSpaces" to true),
+        )))
+        val first = next { true }
+        assertEquals(id, first.get("id")?.asInt, "expected the on-type answer before any check, got $first")
+        notify("teal/settle", null)
+        val messages = diagnosticsOf(uri).map { it.asJsonObject.get("message").asString }
+        assertTrue(messages.any { "string" in it }, "expected the edit's type error, got $messages")
+    }
+
     // --- hover, definition, type definition ---------------------------------------
 
     @Test
@@ -1663,11 +1747,33 @@ class TealServerTest {
         return uri
     }
 
+    // The server checks an edit when the next message comes; the nudge, a notification it ignores,
+    // stands in for the client's next request.
     private fun change(uri: String, text: String, version: Int) {
         notify("textDocument/didChange", mapOf(
             "textDocument" to mapOf("uri" to uri, "version" to version),
             "contentChanges" to listOf(mapOf("text" to text)),
         ))
+        notify("\$/tealTestNudge", null)
+    }
+
+    /**
+     * [marked] with its caret at "|", just after typing [ch], as the editor leaves it; the text once
+     * the server's on-type edits are applied. Opens the document under a fresh name each time.
+     */
+    private fun typed(marked: String, ch: String, insertSpaces: Boolean = true): String {
+        val caret = marked.indexOf('|')
+        val text = marked.removeRange(caret, caret + 1)
+        val before = text.substring(0, caret)
+        val uri = open("typed${nextId.get()}.tl", text)
+        val response = request("textDocument/onTypeFormatting", mapOf(
+            "textDocument" to mapOf("uri" to uri),
+            "position" to mapOf("line" to before.count { it == '\n' }, "character" to caret - (before.lastIndexOf('\n') + 1)),
+            "ch" to ch,
+            "options" to mapOf("tabSize" to 3, "insertSpaces" to insertSpaces),
+        ))
+        assertTrue(response.get("result")?.isJsonArray == true, "expected edits, got $response; stderr:\n$stderr")
+        return applyEdits(text, response.getAsJsonArray("result"))
     }
 
     /** A workspace/didChangeWatchedFiles for [file]; [type] is LSP's FileChangeType, 1 created, 2 changed. */

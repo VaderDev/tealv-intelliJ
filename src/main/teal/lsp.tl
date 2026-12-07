@@ -189,6 +189,14 @@ local record lsp
       range: Range
    end
 
+   -- textDocument/onTypeFormatting: `ch` was typed, `position` is the caret after it.
+   record DocumentOnTypeFormattingParams
+      textDocument: TextDocumentIdentifier
+      position: Position
+      ch: string
+      options: FormattingOptions
+   end
+
    -- teal/breakpointLines, the server's own request: where breakpoints on
    -- `lines` (1-based) of a .tl or .lua file stop, given its text as the
    -- editor has it.

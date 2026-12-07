@@ -9,7 +9,7 @@ to Lua. Vocabulary in `CONTEXT.md`, decisions in `docs/adr/` (read both before d
 - `src/main/teal/` - the Teal server. `server.tl` dispatches; `features.tl` (hover, definition,
   completion, highlight usages, Find Usages, rename, Go to Implementation...), `semantic.tl`,
   `diagnostics.tl`, `requires.tl` (missing-require quick fix, require targets), `format.tl`
-  (Reformat Code), `breakpoints.tl` (`teal/breakpointLines` for the debugger) answer; `docs.tl`
+  (Reformat Code, indentation while typing), `breakpoints.tl` (`teal/breakpointLines` for the debugger) answer; `docs.tl`
   reads doc comments; `workspace.tl` owns `tlconfig.lua`, open documents and the `tl` env;
   `lookup.tl` queries tokens and the type report, `syntax.tl` mirrors tl's parse tree; `lsp.tl`
   holds the LSP records (declare only what the server reads or writes). Plumbing: `rpc.tl`,

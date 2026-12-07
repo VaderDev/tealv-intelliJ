@@ -5,8 +5,12 @@
 -- ("Lua 5.4; tl 0.24.8 (bundled)") and exits; a failure goes to stderr.
 --
 -- The loop is single-threaded and blocking: it reads one message, handles it
--- to completion, then reads the next. Checks are fast enough (tens of ms on
--- real files) that no debouncing is needed.
+-- to completion, then reads the next. An edit's check waits for the next
+-- message, unless that is another edit or an on-type request: the editor
+-- blocks on those (LSP4IJ, up to 500 ms) and they read the text alone, so a
+-- keystroke never waits for a check (tl.tl takes 600 ms), and a burst of
+-- edits is checked once. The plugin's teal/settle comes once typing pauses,
+-- so the last edit always gets its check.
 --
 -- Environment:
 --   TEAL_SERVER_TL             which tl to load: auto, bundled or a tl.lua path (tl_select)
@@ -80,6 +84,25 @@ local function publish_all()
    if can_refresh_tokens then rpc.request("workspace/semanticTokens/refresh") end
 end
 
+-- Open documents edited since their last check, by uri; true for all when
+-- an edit rebuilt the env.
+local unchecked: {string:boolean} = {}
+local recheck_all = false
+-- Messages that leave the checks owed by earlier edits for later.
+local DEFERRING: {string:boolean} = { ["textDocument/didChange"] = true, ["textDocument/onTypeFormatting"] = true }
+
+local function check_edits()
+   if recheck_all then
+      publish_all()
+   else
+      for u in pairs(unchecked) do
+         local doc = workspace.documents[u]
+         if doc then publish(doc) end
+      end
+   end
+   unchecked, recheck_all = {}, false
+end
+
 local function root_from(params: lsp.InitializeParams): string
    local root_uri = params.rootUri
    if root_uri == json.null then root_uri = nil end
@@ -130,6 +153,7 @@ requests["initialize"] = function(params: any): any
          codeActionProvider = { codeActionKinds = { "quickfix" } },
          documentFormattingProvider = true,
          documentRangeFormattingProvider = true,
+         documentOnTypeFormattingProvider = { firstTriggerCharacter = "\n", moreTriggerCharacter = { "d", "e", "l", ")", "}", "]" } },
          semanticTokensProvider = {
             legend = { tokenTypes = semantic.TOKEN_TYPES, tokenModifiers = semantic.TOKEN_MODIFIERS },
             full = true,
@@ -201,12 +225,17 @@ requests["textDocument/semanticTokens/full"] = function(params: any): any
    return semantic.full(workspace, doc)
 end
 
+-- One indent level as the editor's settings for the file have it.
+local function indent_of(options: lsp.FormattingOptions): string
+   if type(options) ~= "table" then options = {} end
+   return options.insertSpaces == false and "\t" or (" "):rep(tonumber(options.tabSize) as integer or 4)
+end
+
 local function formatting(params: any): any
    local p = params as lsp.DocumentFormattingParams
    local doc = document(p.textDocument)
    if not doc then return json.null end
-   local options: lsp.FormattingOptions = type(p.options) == "table" and p.options or {}
-   local indent = options.insertSpaces == false and "\t" or (" "):rep(tonumber(options.tabSize) as integer or 4)
+   local indent = indent_of(p.options)
    local formatted = format.text(doc.text, doc.path, indent)
    local first, last: integer, integer
    if type(p.range) == "table" then
@@ -221,6 +250,15 @@ end
 
 requests["textDocument/formatting"] = formatting
 requests["textDocument/rangeFormatting"] = formatting
+
+-- Enter, and the last letter of `end`, `else` and `until`, or a closing
+-- bracket: most keystrokes answer at once with nothing to do.
+requests["textDocument/onTypeFormatting"] = positional(function(_: Workspace, doc: Workspace.Document, position: lsp.Position, params: any): any
+   local p = params as lsp.DocumentOnTypeFormattingParams
+   if type(p.ch) ~= "string" then return nil end
+   local edits = format.on_type(doc.text, doc.path, position.line + 1, position.character, p.ch, indent_of(p.options))
+   return #edits > 0 and edits or json.array()
+end)
 
 -- The text comes with the request: a .lua file is no document here, and a
 -- breakpoint must land where the gutter shows it, unsaved edits included.
@@ -265,9 +303,9 @@ notifications["textDocument/didChange"] = function(params: any): any
    local text = changes[#changes] and changes[#changes].text
    if type(text) ~= "string" then return end
    if workspace:change(td.uri, text, td.version) then
-      publish_all()
+      recheck_all = true
    elseif workspace.documents[td.uri] then
-      publish(workspace.documents[td.uri])
+      unchecked[td.uri] = true
    end
 end
 
@@ -309,6 +347,7 @@ local function handle(message: Message)
       if message.error ~= nil then log("request ", tostring(id), " failed: ", json.encode(message.error)) end
       return
    end
+   if workspace and not DEFERRING[method] then check_edits() end
 
    if id ~= nil then
       local handler = requests[method]

@@ -61,8 +61,14 @@ Reformat Code (whole file or selection) fixes indentation and a few spacing rule
   the others stay as written. Weak spot: in code whose inner lines also start in column 1, a statement inside a
   broken one formats from its own first line (which never moves). Type errors never mattered.
 - **Edits**: one per changed line, spanning only the changed part, columns in UTF-16 units.
-- **Enter indentation** stays with the TextMate route (`indentationRules` in `language-configuration.json`);
-  no `textDocument/onTypeFormatting` yet.
+- **Indentation while typing** (2026-12-07, ADR 0001 ninth amendment): `textDocument/onTypeFormatting` on Enter and
+  on `d`, `e`, `l`, `)`, `}`, `]`. Each line gets the level Reformat Code gives it, taken from the code above it alone
+  (the last top-level statement, blocks still open, tl's recovered tree). Enter indents the new line, and re-indents
+  the line it leaves when that starts like a closer (`end` dedented as typed, then grown into `ending`); a closer
+  typed first on its line (`end`, `else`, `until`, a bracket) re-indents it. A new line with no token yet continues
+  (+2) after an operator, `.`, `:`, `,`, `and`/`or`/`not` in a block; inside brackets by the bracket rule. Nothing
+  inside a long string or comment, nothing past a lex error. The TextMate `indentationRules` stay as the editor's
+  first guess, kept when the server doesn't answer in time.
 
 ## Issues
 

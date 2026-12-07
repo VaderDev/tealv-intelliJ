@@ -182,6 +182,14 @@ local function shape_of(tokens: {tl.Token}, ast: syntax.Node): Shape
    return shape
 end
 
+-- The shape of the tree tl recovered past errors; nil when it has none.
+local function recovered_shape(tokens: {tl.Token}, path: string): Shape
+   local ast = syntax.parse(tokens, path)
+   if not ast then return nil end
+   local ok, result = pcall(shape_of, tokens, ast)
+   return ok and result as Shape or nil
+end
+
 -- An open block or bracket.
 local record Open
    closer: string
@@ -204,6 +212,10 @@ local CLOSERS: {string:string} = {
 -- Keywords have kind "keyword", brackets their own text as kind.
 local function is_syntax(tk: tl.Token): boolean
    return tk.kind == "keyword" or tk.kind as string == tk.tk
+end
+
+local function is_keyword(tk: tl.Token, set: {string:boolean}): boolean
+   return tk.kind == "keyword" and set[tk.tk]
 end
 
 local function closer_of(tk: tl.Token): string
@@ -235,18 +247,34 @@ local function heads_statement(tk: tl.Token): boolean
    return tk.kind == "keyword" and (tk.tk == "then" or tk.tk == "do")
 end
 
+-- Inside brackets, a line continues unless it follows the bracket, `,` or
+-- `;`. Type bodies separate fields by line breaks alone, so they never
+-- continue; a hanging bracket's lines continue all alike, at its inner level.
+local function continues_in(top: Open, before: tl.Token): boolean
+   if top.closer == "end" or top.hanging then return false end
+   return not (before.kind == "," or before.kind == ";" or BRACKETS[before.kind as string] ~= nil)
+end
+
 -- A line continuing an expression begun on an earlier line:
 -- "local s = a\n      .. b" in a block, "{\n   x = a\n         .. b }" in
 -- brackets. A line opening with `then` or `do` belongs to its `if`, `while`
--- or `for`. Type bodies separate fields by line breaks alone, so they never
--- continue; a hanging bracket's lines continue all alike, at its inner level.
+-- or `for`.
 local function continues(tokens: {tl.Token}, i: integer, shape: Shape, top: Open): boolean
    local tk = tokens[i]
    if tk.kind == "hashbang" or heads_statement(tk) then return false end
    if not top or top.code then return not shape.statement_start[i] end
-   if top.closer == "end" or top.hanging then return false end
-   local before = tokens[i - 1]
-   return not (before.kind == "," or before.kind == ";" or BRACKETS[before.kind as string] ~= nil)
+   return continues_in(top, tokens[i - 1])
+end
+
+local OPERATOR_KEYWORDS: {string:boolean} = { ["and"] = true, ["or"] = true, ["not"] = true }
+
+-- A line with no token yet continues after `last` when nothing could end
+-- there in a block: "local s = a ..", "if a and", "local a,". No statement
+-- start to go by, unlike `continues`.
+local function continues_after(last: tl.Token, top: Open): boolean
+   if top and not top.code then return continues_in(top, last) end
+   local kind = last.kind as string
+   return kind == "op" or kind == "." or kind == ":" or kind == "," or is_keyword(last, OPERATOR_KEYWORDS)
 end
 
 -- Two, so a wrapped condition stands apart from the body below it:
@@ -254,8 +282,9 @@ end
 local CONTINUATION_LEVELS = 2
 
 -- Indent level of each line starting with a token or comment; none for lines
--- inside a long string or comment. Nil when blocks don't balance.
-local function levels_of(tokens: {tl.Token}, items: {Item}, shape: Shape): {integer:integer}
+-- inside a long string or comment. Also the blocks still open at the end.
+-- Nil when a closer meets no opener or another kind's.
+local function levels_of(tokens: {tl.Token}, items: {Item}, shape: Shape): {integer:integer}, {Open}
    local levels: {integer:integer} = {}
    local stack: {Open} = {}
    local level = 0
@@ -300,8 +329,7 @@ local function levels_of(tokens: {tl.Token}, items: {Item}, shape: Shape): {inte
          end
       end
    end
-   if #stack > 0 then return nil end
-   return levels
+   return levels, stack
 end
 
 -- Control structures, one space on both sides: "for k in(t)do" -> "for k in (t) do",
@@ -312,10 +340,6 @@ local SPACED_KEYWORDS: {string:boolean} = {
 }
 -- One space after: "return(x)" -> "return (x)".
 local LEADING_KEYWORDS: {string:boolean} = { ["local"] = true, ["return"] = true }
-
-local function is_keyword(tk: tl.Token, set: {string:boolean}): boolean
-   return tk.kind == "keyword" and set[tk.tk]
-end
 
 -- The space between two tokens on one line; nil keeps it.
 local function gap(tokens: {tl.Token}, i: integer, j: integer, shape: Shape): string
@@ -408,8 +432,8 @@ local function format_complete(text: string, path: string, indent: string): stri
    local shape = result as Shape
 
    local items = items_of(tokens)
-   local levels = levels_of(tokens, items, shape)
-   if not levels then return nil end
+   local levels, open = levels_of(tokens, items, shape)
+   if not levels or #open > 0 then return nil end
 
    local lines, terminators = split_lines(text)
    local splices: {integer:{Splice}} = {}
@@ -491,9 +515,8 @@ local function format_pieces(text: string, path: string, indent: string): string
    local tokens = tl.lex(text, path)
    local depths: {integer:integer} = {}
    local final_depth = 0
-   local ast = syntax.parse(tokens, path)
-   local ok, result = pcall(shape_of, tokens, ast)
-   if ast and ok then depths, final_depth = depths_of(tokens, result as Shape) end
+   local shape = recovered_shape(tokens, path)
+   if shape then depths, final_depth = depths_of(tokens, shape) end
 
    local starts: {integer} = { 1 }
    for _, tk in ipairs(tokens) do
@@ -575,6 +598,103 @@ function format.edits(old: string, new: string, first?: integer, last?: integer)
                ["end"] = { line = y - 1, character = utf16_length(a:sub(1, #a - suffix)) },
             },
             newText = b:sub(prefix + 1, #b - suffix),
+         })
+      end
+   end
+   return edits
+end
+
+-- A line a typed closer may have moved: one starting with a closer, or with
+-- a word a closer begins ("end" before it grew into "ending").
+local function starts_like_closer(line: string): boolean
+   return line:match("^%s*end") ~= nil or line:match("^%s*else") ~= nil or line:match("^%s*until") ~= nil
+      or line:match("^%s*[%)%]}]") ~= nil
+end
+
+-- Whether `line` up to column `x` (bytes) is closers alone, the last one
+-- ending there: "   end", "end)"; not "   en", "endx" or "x = 1 end".
+local function closes_at(line: string, x: integer, path: string): boolean
+   local closed = false
+   for _, tk in ipairs((tl.lex(line, path))) do
+      if tk.kind == "$EOF$" or tk.x > x then break end
+      if not closer_of(tk) then return false end
+      closed = tk.x + #tk.tk - 1 == x
+   end
+   return closed
+end
+
+-- Indent levels of lines `from`..`to`, each from the code above it alone,
+-- blocks still open: what Reformat Code gives the text once it is finished.
+-- The code taken starts at the last top-level statement above `from`, as in
+-- format_pieces. A blank line gets the level of a line continuing there;
+-- lines inside a long string or comment get none. Nil when that code has
+-- a lex error or a closer without its opener.
+local function typed_levels(text: string, path: string, from: integer, to: integer): {integer:integer}
+   local tokens, errs = tl.lex(text, path)
+   local first, last = 1, 0
+   for i, tk in ipairs(tokens) do
+      if tk.kind == "$EOF$" or tk.y > to then break end
+      if tk.y < from and starts_top_level(tk) then first = i end
+      last = i
+   end
+   local first_y = math.min(tokens[first].y, from)
+   for _, err in ipairs(errs) do
+      if err.y >= first_y and err.y <= to then return nil end
+   end
+
+   -- The comments up to `to` that precede the next token end the code.
+   local piece: {tl.Token} = {}
+   for i = first, last do table.insert(piece, tokens[i]) end
+   local trailing: {tl.Comment} = {}
+   for _, c in ipairs(tokens[last + 1].comments or {}) do
+      if c.y <= to then table.insert(trailing, c) end
+   end
+   table.insert(piece, { y = to + 1, x = 1, tk = "$EOF$", kind = "$EOF$", comments = trailing })
+
+   local shape = recovered_shape(piece, path)
+   if not shape then return nil end
+   local items = items_of(piece)
+   local levels, open = levels_of(piece, items, shape)
+   if not levels then return nil end
+   local last_item = items[#items]
+   if not levels[to] and not (last_item and last_item.last_y >= to) then
+      local top = open[#open]
+      local level = top and top.inner or 0
+      local last_token = piece[#piece - 1]
+      if last_token and continues_after(last_token, top) then level = level + CONTINUATION_LEVELS end
+      levels[to] = level
+   end
+   return levels
+end
+
+-- Edits for a keystroke the editor reports: `ch` typed with the caret then
+-- on line `y` (1-based), `character` UTF-16 units in. Enter indents the new
+-- line, and re-indents the one it leaves when that starts like a closer; a
+-- closer typed first on its line (`end`, `else`, `until`, a bracket)
+-- re-indents that line. Everything else stays as typed.
+function format.on_type(text: string, path: string, y: integer, character: integer, ch: string, indent: string): {lsp.TextEdit}
+   local lines = split_lines(text)
+   local line = lines[y]
+   if not line then return {} end
+   local targets: {integer} = {}
+   if ch == "\n" then
+      if y > 1 and starts_like_closer(lines[y - 1]) then table.insert(targets, y - 1) end
+      if line:sub(1, character):match("^[ \t]*$") then table.insert(targets, y) end
+   elseif starts_like_closer(line) and closes_at(line, character, path) then
+      -- A closer is ASCII, so `character` counts bytes here.
+      table.insert(targets, y)
+   end
+   if #targets == 0 then return {} end
+
+   local levels = typed_levels(text, path, targets[1], y)
+   local edits: {lsp.TextEdit} = {}
+   for _, t in ipairs(targets) do
+      local old = lines[t]:match("^[ \t]*")
+      local new = levels and levels[t] and indent:rep(levels[t])
+      if new and new ~= old then
+         table.insert(edits, {
+            range = { start = { line = t - 1, character = 0 }, ["end"] = { line = t - 1, character = #old } },
+            newText = new,
          })
       end
    end

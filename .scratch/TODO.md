@@ -2,28 +2,33 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-07 (0.10.0 bump committed on `main`, not pushed; 0.9.1 was never uploaded, and `main` had
-22 commits past its bump, so the first Marketplace release is 0.10.0. User ran the release checks: all work.
-Queue below re-ranked with the user; typing indentation moved to the top after the release).
+Last updated: 2026-12-07 (indentation while typing done on `main`, server-side `textDocument/onTypeFormatting`,
+unpushed and untried in the IDE; 0.10.0 bump committed before it, not pushed; 0.9.1 was never uploaded).
 
 ## Next step
 
-**Release 0.10.0** (user), first Marketplace upload as a new plugin, id `com.vaderdev.teal`.
+**Try indentation while typing in the IDE** (user), then **release**. `main` now has the feature on top of the
+0.10.0 bump commit: either release it as 0.10.0 (amend the bump's `changeNotes`, README feature list and
+`plugin.xml` description) or upload 0.10.0 from `3de89a8` first and ship this in 0.10.1. User's call.
 
-Release checks passed (user, 2026-12-07): ticket 06 rename with `cart.tl` open and closed, Lua discovery after
-the `TealLuaRuntime` probe change, `./gradlew runClion`, `./gradlew test` on Windows.
+What to try (`.scratch/formatting/spec.md`, "Indentation while typing"):
+- Enter after `function f()`, `if a then`, `local t = {`, `foo(a,` (+2, hanging), `local s = a ..` (+2), inside a
+  record; Enter in the middle of a call's arguments.
+- Typing `end`, `else`, `until`, `}` on a line of their own dedents at the last letter; `en`, `endpoint` don't stay
+  dedented after Enter.
+- Typing doesn't lag (each `d`/`e`/`l` is a synchronous request; checks now wait for the next message, ADR 0001
+  ninth amendment); diagnostics still appear promptly after typing stops.
+- Caret lands after the new indent, also when Enter splits a line. Unverified: what LSP4IJ does when the server
+  doesn't answer within 500 ms (should keep the TextMate indent).
 
-Push `main`, then upload the zip from `./gradlew buildPlugin` on Windows (has the settings-search index).
+Release checks for 0.10.0 passed (user, 2026-12-07): ticket 06 rename, Lua discovery, `./gradlew runClion`,
+`./gradlew test` on Windows. Upload the zip from `./gradlew buildPlugin` on Windows (has the settings-search index).
 
 ## Then
 
 Ranked 2026-12-07 (base functionality over extras, user 2026-12-06):
 
-2. **Indentation while typing, from the server** (`textDocument/onTypeFormatting`), next (user, 2026-12-07):
-   Enter follows the TextMate `indentationRules` today, which know neither +2 continuation nor hanging brackets, so typing and Reformat
-   Code disagree; also dedent on typing `end`/`else`/`until`. Same route as doc-comments ticket 05 (skeleton on
-   Enter after `---`, caret placement to prototype first).
-3. **Debugger: retry the attach when it fails on start** (high priority, user 2026-12-07), together with
+2. **Debugger: retry the attach when it fails on start** (high priority, user 2026-12-07), together with
    **ticket 07** (readable attach errors). Today a "Teal" debug session whose first connect to the host's
    emmy_core fails (host still starting, port not open yet) just ends with the error. Retry for a few seconds
    before giving up; the console shows the attempts, cancel stops them. Safe under the spec's "no test
@@ -31,22 +36,22 @@ Ranked 2026-12-07 (base functionality over extras, user 2026-12-06):
    Overlaps ticket 06 (wait for the host's port by polling the socket table): a retry may cover its
    compound-configuration case without the netstat parsing; settle which before building either. Final failure
    gets ticket 07's message. Needs a ticket in `.scratch/debugging/issues/`.
-4. **Document symbols** (`textDocument/documentSymbol`): Structure view, breadcrumbs, File Structure
+3. **Document symbols** (`textDocument/documentSymbol`): Structure view, breadcrumbs, File Structure
    popup (Ctrl+F12), all empty for `.tl` today. Records (nested), enums, interfaces, functions, methods,
    top-level locals; names and positions are in tl's type report / `symbols_by_file`.
-5. **Project index**: one cached list of workspace `.tl` files plus each file's declarations, kept current
+4. **Project index**: one cached list of workspace `.tl` files plus each file's declarations, kept current
    by the `didChangeWatchedFiles` registration the server already has. Replaces the per-request `find`/`dir`
    walk in `requires.tl`; feeds workspace symbols, the quick fix and the scan's "files mentioning the name".
    Design first (what a declaration entry holds, cost of the first build on a big project).
-6. **Workspace symbols** (`workspace/symbol`): Go to Symbol / Search Everywhere for `.tl`, from the index.
-7. **Missing-require quick fix, extended** (offered 2026-12-07): today only `unknown type X` gets it.
+5. **Workspace symbols** (`workspace/symbol`): Go to Symbol / Search Everywhere for `.tl`, from the index.
+6. **Missing-require quick fix, extended** (offered 2026-12-07): today only `unknown type X` gets it.
    Also `unknown variable: Player` (a global record used as a value, `Player.new()`), `global function` and
    global variables (the scan finds only `global record|enum|interface|type`), qualified `unknown type shop.Player`.
-8. **Folding and selection ranges** (`foldingRange`, `selectionRange`): `function`/`if`/`record` ... `end`
+7. **Folding and selection ranges** (`foldingRange`, `selectionRange`): `function`/`if`/`record` ... `end`
    folding, Ctrl+W extend selection. Check first what IntelliJ's TextMate support already folds.
-9. **Inlay hints** (`textDocument/inlayHint`): inferred types on `local x = ...`, loop variables, lambda
+8. **Inlay hints** (`textDocument/inlayHint`): inferred types on `local x = ...`, loop variables, lambda
    parameters; the type report has them.
-10. **CI**: GitHub Actions on Linux, Windows, macOS with Lua 5.1, 5.4, LuaJIT (`./gradlew test buildPlugin`),
+9. **CI**: GitHub Actions on Linux, Windows, macOS with Lua 5.1, 5.4, LuaJIT (`./gradlew test buildPlugin`),
     so Windows and macOS behavior stops depending on manual runs. Remote: `VaderDev/teal-intellij-v`.
 
 After those, roughly in order:
@@ -71,6 +76,12 @@ After those, roughly in order:
   EmmyLua2 for `.lua` editing for now.
 
 ## Known gaps (decided to leave for now)
+
+- Indentation while typing in tl.tl (15k lines): median 61 ms, worst ~290 ms per Enter inside its biggest
+  top-level functions (the code taken is the whole top-level statement above the caret, plus a lex of the file);
+  under LSP4IJ's 500 ms limit. Typical files: under 5 ms.
+- Indentation while typing takes the code from the last line starting in column 1 with a statement; in code whose
+  inner lines also start there (or a long string's lines), it starts too late.
 
 - Highlight usages counts the first name of `a, b = 1, 2` as a read.
 - Rename of a non-local scans on confirm (0.9 to 1.8 s in this repo, dominated by `third_party/tl/tl.tl`);
@@ -97,7 +108,15 @@ After those, roughly in order:
 
 ## Done
 
-In 0.10.0 (on `main`, not yet uploaded):
+After the 0.10.0 bump (on `main`, unpushed):
+
+- **Indentation while typing** (`format.on_type`, `textDocument/onTypeFormatting`): Enter and typed closers get
+  Reformat Code's levels from the code above the caret; edits' checks deferred to the next message (ADR 0001 ninth
+  amendment). Server tests green on Lua 5.5, 5.1, LuaJIT. Doc comments ticket 05 (skeleton on Enter after `---`)
+  can now use the same handler: LSP4IJ puts the caret at the end of an edit that covers it, so the skeleton's caret
+  placement needs no completion snippet.
+
+In 0.10.0 (bump committed, not yet uploaded):
 
 - **Debugging** `.tl` and `.lua` in embedding hosts, attach mode (`.scratch/debugging/`, ADR 0001 fifth
   amendment): tickets 03 (`download/ToolCache`), 04 (`debug/`: emmylua_dap adapter, installer, "Teal" run
