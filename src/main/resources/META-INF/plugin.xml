@@ -35,6 +35,7 @@
         <fileIconProvider implementation="com.vaderdev.teal.TealFileIconProvider"/>
         <colorSettingsPage implementation="com.vaderdev.teal.TealColorSettingsPage"/>
         <configurationType implementation="com.vaderdev.teal.debug.TealDebugConfigurationType"/>
+        <editorFactoryDocumentListener implementation="com.vaderdev.teal.server.TealClosedFileSaver"/>
         <!-- Dark and Light inherit these through their parent schemes. -->
         <additionalTextAttributes scheme="Default" file="colorSchemes/TealDefault.xml"/>
         <additionalTextAttributes scheme="Darcula" file="colorSchemes/TealDarcula.xml"/>
@@ -42,6 +43,11 @@
         <spellchecker.support language="textmate" order="first"
                               implementationClass="com.vaderdev.teal.TealSpellcheckingStrategy"/>
     </extensions>
+
+    <projectListeners>
+        <listener class="com.vaderdev.teal.server.TealClosedFileSaver"
+                  topic="com.intellij.openapi.fileEditor.FileEditorManagerListener"/>
+    </projectListeners>
 
     <extensions defaultExtensionNs="com.redhat.devtools.lsp4ij">
         <!-- The id predates the bundled server; it is kept so users' LSP4IJ settings still apply. -->
