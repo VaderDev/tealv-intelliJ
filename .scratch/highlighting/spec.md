@@ -1,6 +1,6 @@
 # Spec: better `.tl` highlighting
 
-Status: ready for a build session. Glossary in [CONTEXT.md](../../CONTEXT.md) (**TextMate route**, **semantic highlighting**). Decision recorded as the fourth amendment to [ADR 0001](../../docs/adr/0001-lsp-client-architecture-for-teal-plugin.md).
+Status: done (all issues resolved). Glossary in [CONTEXT.md](../../CONTEXT.md) (**TextMate route**, **semantic highlighting**). Decision recorded as the fourth amendment to [ADR 0001](../../docs/adr/0001-lsp-client-architecture-for-teal-plugin.md).
 
 ## Problem
 

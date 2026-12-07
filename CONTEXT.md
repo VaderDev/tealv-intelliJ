@@ -66,10 +66,10 @@ Teal's only way to bring another module into scope; Teal has no `import` stateme
 _Avoid_: "import" when precision matters (acceptable in casual UI wording).
 
 **module name**
-The dotted string passed to `require`, derived from a `.tl` file's path relative to the workspace root (`src/entities/player.tl` → `src.entities.player`).
+The dotted string passed to `require`, derived from a `.tl` file's path relative to the first module folder holding it: `tlconfig.lua`'s `include_dir` entries, then `source_dir`, then the workspace root, tl's own order (`src/entities/player.tl` → `src.entities.player`).
 
 **require target**
-The workspace file a **require**'s module name resolves to. Go-to-definition on the require's string literal opens it. A module with no require target in the workspace (standard library, LuaRocks dependencies) has nothing to open.
+The file a **require**'s module name resolves to, found as `tl` finds it: the module folders, then the interpreter's `package.path` (so an installed rock's file too). Go-to-definition on the require's string literal opens it. A module with no such file (the standard library, a native module) has nothing to open.
 _Avoid_: "import target," "module file" (ambiguous with any `.tl` file).
 
 **missing-require quick fix**

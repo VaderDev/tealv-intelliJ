@@ -31,3 +31,9 @@ This project vendors third-party assets under their own licenses:
   src/main/resources/teal-textmate-bundle/LICENSE-vscode-teal.
 - src/main/resources/icons/teal.svg is adapted from the same source (resized
   and recolored).
+- third_party/tl/ (tl.lua, tl.tl), the Teal compiler, also shipped inside the
+  plugin, Copyright 2019 Hisham Muhammad, MIT License. See
+  third_party/tl/LICENSE.
+
+Not shipped: emmylua_dap (EmmyLuaLs/emmylua_dap, MIT License), the debug
+adapter, is downloaded from its GitHub release on first use.

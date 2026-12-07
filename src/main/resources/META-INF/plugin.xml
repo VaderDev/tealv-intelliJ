@@ -4,12 +4,16 @@
     <vendor url="https://github.com/VaderDev/teal-intellij-v">VaderDev</vendor>
 
     <description><![CDATA[
-    <p>Teal (.tl) support for IntelliJ IDEA: syntax and semantic highlighting (locals, parameters, globals,
-    fields, functions and types in your color scheme's standard colors; built-in types and the standard library
-    in their own, under Color Scheme | Teal), inline diagnostics, hover, go-to-definition
-    (including from a <code>require</code> string to the module's file), type definition, completion, signature help,
-    Find Usages across the project, Go to Implementation from a record field to its method bodies, and a quick fix that adds the missing <code>require</code> for an unknown global
-    type.</p>
+    <p>Teal (.tl) support for IntelliJ IDEA, CLion and the other IntelliJ-based IDEs: syntax and semantic
+    highlighting (locals, parameters, globals, fields, functions and types in your color scheme's standard colors;
+    built-in types and the standard library in their own, under Color Scheme | Teal), inline diagnostics, hover and
+    completion with doc comments, go-to-definition (including from a <code>require</code> string to the module's file),
+    type definition, signature help, highlight usages, Find Usages and rename across the project, Go to Implementation
+    from a record field to its method bodies, a quick fix that adds the missing <code>require</code> for an unknown
+    global type, and Reformat Code.</p>
+    <p>Debugging: a Teal run configuration attaches to a host application running Teal and Lua under emmy_core, with
+    breakpoints in <code>.tl</code> and <code>.lua</code> files. The debug adapter,
+    <a href="https://github.com/EmmyLuaLs/emmylua_dap">emmylua_dap</a>, is downloaded on first use.</p>
     <p>Language intelligence comes from a small language server bundled with the plugin and built on the
     <a href="https://github.com/teal-language/tl">tl</a> compiler, run through
     <a href="https://github.com/redhat-developer/lsp4ij">LSP4IJ</a>. It needs only a Lua interpreter (5.1 to 5.5

@@ -1,5 +1,5 @@
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 04
 
 ## What
@@ -28,3 +28,12 @@ Make debugging visible to users once ticket 04 works in the IDE. See [spec.md](.
 - `./gradlew test buildPlugin` passes.
 
 ## Comments
+
+**2026-12-07: implemented.**
+- `README.md`: feature list, a Debugging section (what the host must do, a plain `lua` host snippet, the Teal
+  configuration's fields, start order, the emmylua_dap download and its folder, offline placement, breakpoint
+  moving, limits) and a Licenses section.
+- `plugin.xml` `<description>`: a debugging paragraph. `LICENSE`: emmylua_dap as fetched, not shipped (and the
+  vendored `tl`, which was missing).
+- Text checked against ticket 04's and 09's CLion runs and the code (`EmmyLuaDap`, `TealDebugSettingsEditor`). The
+  plain `lua` host snippet is not tried: no such host has been run yet.

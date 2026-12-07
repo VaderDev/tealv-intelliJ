@@ -1,5 +1,5 @@
 Type: task
-Status: ready-for-human
+Status: resolved
 Blocked by: 06
 
 ## What
@@ -55,3 +55,5 @@ Hover, go-to-definition and go-to-type-definition in the minimal server (ADR 000
 - **Known gaps:**
   - Record field *declarations* have no hover. About 3% of identifier tokens are unresolved, mostly those.
   - Overloaded functions jump to their first variant.
+
+**2026-12-07: status caught up (resolved).** Shipped in 0.5.0; the server was then ported to Teal (`.scratch/teal-port`).

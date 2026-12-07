@@ -1,5 +1,5 @@
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 06, 07, 08
 
 ## What
@@ -49,3 +49,5 @@ Switch the plugin from teal-language-server plus the LSP proxy to the minimal se
 - Still to do:
   - the manual IDE check on picolo-rpg (`./gradlew runIde`);
   - a version bump and change notes.
+
+**2026-12-07: status caught up (resolved).** Shipped in 0.5.0: teal-language-server and the proxy are gone.

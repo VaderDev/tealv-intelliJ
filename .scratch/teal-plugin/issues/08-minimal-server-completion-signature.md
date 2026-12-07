@@ -1,5 +1,5 @@
 Type: task
-Status: ready-for-human
+Status: resolved
 Blocked by: 07
 
 ## What
@@ -34,3 +34,5 @@ Completion and signature help in the minimal server (ADR 0001, third amendment).
 - **Completion after `:`.** Mid-edit, a method call can't be told apart from a type annotation. So `:` is tried as a method call first, and falls back to scope completion (which includes type names) when that finds nothing.
 - **Signature help** uses the declared parameter names when they're available. It drops `self` for `a:b(` calls and lists every variant of an overloaded function. Parameter labels are `[start, end)` offsets, so repeated types (`number, number`) highlight the right one.
 - Not compared head-to-head with teal-language-server: its completion results are shaped too differently for a meaningful per-position diff. It needs a manual pass in the IDE once the server is wired in.
+
+**2026-12-07: status caught up (resolved).** Shipped in 0.5.0; the server was then ported to Teal (`.scratch/teal-port`).

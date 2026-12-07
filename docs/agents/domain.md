@@ -7,11 +7,13 @@ How the engineering skills should consume this repo's domain documentation when 
 - **`CONTEXT.md`** at the repo root: the glossary. Single context; no `CONTEXT-MAP.md`.
 - **`docs/adr/`**: read the ADRs touching the area you're about to work in.
   - [0001](../adr/0001-lsp-client-architecture-for-teal-plugin.md) - LSP-client architecture.
-    Four amendments since: Find Usages proxy, proxy as gap-filler, own Teal server replaces
-    teal-language-server (proxy retired), semantic highlighting over the TextMate route. Read
-    to the end; the early body describes a setup that no longer exists.
-  - [0002](../adr/0002-teal-server-written-in-teal.md) - the server is Teal, compiled with
-    cyan, pinned to one `tl` version.
+    Five amendments since: Find Usages proxy, proxy as gap-filler, own Teal server replaces
+    teal-language-server (proxy retired), semantic highlighting over the TextMate route,
+    debugging through LSP4IJ's DAP client. Read to the end; the early body describes a setup
+    that no longer exists.
+  - [0002](../adr/0002-teal-server-written-in-teal.md) - the server is Teal. Its amendment
+    replaces the body's cyan build and `tl` pin: `tl` is vendored in `third_party/tl/`,
+    `scripts/teal-build.lua` compiles, nothing needs LuaRocks.
 
 ## Recording decisions
 

@@ -1,6 +1,6 @@
 # MVP spec: Teal companion plugin for IntelliJ
 
-Status: ready for a build session. Architecture locked in [ADR 0001](../../docs/adr/0001-lsp-client-architecture-for-teal-plugin.md); glossary in [CONTEXT.md](../../CONTEXT.md).
+Status: done (all issues resolved). Architecture locked in [ADR 0001](../../docs/adr/0001-lsp-client-architecture-for-teal-plugin.md); glossary in [CONTEXT.md](../../CONTEXT.md).
 
 ## What this is
 

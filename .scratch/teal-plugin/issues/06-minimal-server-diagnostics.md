@@ -1,5 +1,5 @@
 Type: task
-Status: ready-for-human
+Status: resolved
 
 ## What
 
@@ -42,3 +42,5 @@ This is the first slice of the minimal server from [ADR 0001](../../../docs/adr/
 - Manual run against picolo-rpg: all 41 `src/` files open with no diagnostics. `love` globals resolve via `global_env_def`. An injected error in `main.tl` is reported, with a re-check in about 17 ms.
 - Only tested on Lua 5.5: no other interpreter is installed here. The code avoids 5.3+-only features (`utf8`, `//`, `goto`, integer subtypes), but 5.1 and LuaJIT are unverified.
 - Not wired into the plugin. Next slices: hover, definition and type definition, completion and signature help; then switching `TealLanguageServerFactory` over and retiring the proxy.
+
+**2026-12-07: status caught up (resolved).** Shipped in 0.5.0; the server was then ported to Teal (`.scratch/teal-port`).

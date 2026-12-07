@@ -7,12 +7,19 @@ to Lua. Vocabulary in `CONTEXT.md`, decisions in `docs/adr/` (read both before d
 ## Layout
 
 - `src/main/teal/` - the Teal server. `server.tl` dispatches; `features.tl` (hover, definition,
-  completion, Find Usages, Go to Implementation...), `semantic.tl`, `diagnostics.tl`,
-  `requires.tl` (missing-require quick fix, require targets) answer; `workspace.tl` owns
-  `tlconfig.lua`, open documents and the `tl` env; `lookup.tl` queries tokens and the type
-  report; `lsp.tl` holds the LSP records (declare only what the server reads or writes).
+  completion, highlight usages, Find Usages, rename, Go to Implementation...), `semantic.tl`,
+  `diagnostics.tl`, `requires.tl` (missing-require quick fix, require targets), `format.tl`
+  (Reformat Code), `breakpoints.tl` (`teal/breakpointLines` for the debugger) answer; `docs.tl`
+  reads doc comments; `workspace.tl` owns `tlconfig.lua`, open documents and the `tl` env;
+  `lookup.tl` queries tokens and the type report, `syntax.tl` mirrors tl's parse tree; `lsp.tl`
+  holds the LSP records (declare only what the server reads or writes). Plumbing: `rpc.tl`,
+  `json.tl`, `uri.tl`, `paths.tl` (native paths), `tl_select.tl` (which `tl` to load).
 - `src/main/kotlin/` - plugin side: LSP4IJ factory and `lua` discovery (`TealLuaRuntime`, also
-  used by the tests), script extraction, TextMate bundle, semantic colors, icon, spellchecker.
+  used by the tests), Settings page (`TealConfigurable`, `TlLibrary`), script extraction,
+  TextMate bundle, semantic colors and the Color Scheme | Teal page, icon, spellchecker.
+  `debug/` - the "Teal" run configuration and LSP4IJ debug adapter (emmylua_dap), plus
+  `BreakpointMover` asking the server where breakpoints go; `download/` - pinned, hash-checked
+  tool downloads into the IDE system folder.
 - `src/main/resources/teal-textmate-bundle/` - vendored vscode-teal grammar, edited in place.
   Every edit gets a row in `CHANGES-vscode-teal.md`.
 - `src/test/kotlin/.../server/TealServerTest.kt` - drives a real `lua server.lua` over stdio;

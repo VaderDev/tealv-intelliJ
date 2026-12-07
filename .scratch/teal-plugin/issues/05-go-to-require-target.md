@@ -1,5 +1,5 @@
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## What
 
@@ -34,3 +34,5 @@ Cmd+Click (go-to-definition) on a `require("src.engine.run")` string literal sho
 - All automated acceptance cases pass against teal-language-server 0.2.1.
 - Alias case checked: on `local run = require("src.engine.run")`, definition on the `start` in a later `run.start()` already resolves into `src/engine/run.tl` via the server. No follow-up needed.
 - Still to do: the manual check in picolo-rpg.
+
+**2026-12-07: status caught up (resolved).** Shipped in 0.4.0; moved into the Teal server with 09. The root-only, `.tl`-first resolution above was superseded in 0.9.0: targets resolve through `tl.search_module` over the module folders (`.d.tl` first, as tl does; rocks on package.path too).

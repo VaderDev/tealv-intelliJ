@@ -1,8 +1,9 @@
 # Issue tracker: Local Markdown
 
 Issues and specs for this repo live as markdown files in `.scratch/`. Existing efforts:
-`teal-plugin` (wayfinder map, MVP), `highlighting`, `teal-port`, `navigation`. Read a finished
-one before writing a new spec; they are the house style.
+`teal-plugin` (wayfinder map, MVP), `highlighting`, `teal-port`, `navigation`, `formatting` (map),
+`doc-comments`, `debugging` (wayfinder map). Read a finished one before writing a new spec; they
+are the house style. `.scratch/TODO.md` is the cross-effort hand-off: what is next, known gaps.
 
 ## Layout
 
@@ -41,7 +42,7 @@ Blocked by: 01, 02    (omit when unblocked)
 ## What                              - the change, linking the spec
 ## Decisions (settled, don't re-open)
 ## Verify                            - concrete checks: fixtures, real-project positions, IDE steps
-## Acceptance (every issue)          - `./gradlew test buildPlugin` passes, `cyan build` clean;
+## Acceptance (every issue)          - `./gradlew test buildPlugin` passes, `./gradlew compileTeal` clean;
                                        existing TealServerTest cases unchanged unless justified
 ## Comments
 ```
