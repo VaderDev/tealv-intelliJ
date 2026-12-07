@@ -533,12 +533,35 @@ class TealServerTest {
     }
 
     @Test
-    fun `Enter between brackets the plugin split indents the empty line and the closer below`() {
+    fun `Enter before a bracket closer indents for what is typed there, the closer following`() {
+        start()
+        assertEquals("cart:add(\"cheese\",\n      )", typed("cart:add(\"cheese\",\n|)", "\n"))
+        assertEquals("cart:add(\n      )", typed("cart:add(\n|)", "\n"))
+        assertEquals("local function f()\n   cart:add(\n         )", typed("local function f()\n   cart:add(\n|)", "\n"))
+        assertEquals("local x = cart[\n      ]", typed("local x = cart[\n|]", "\n"))
+        assertEquals("local t = { a = 1,\n      }", typed("local t = { a = 1,\n|}", "\n"))
+        // Only brackets: a carried `end` still takes its block's level.
+        assertEquals("if a then\nend", typed("if a then\n   |end", "\n"))
+    }
+
+    @Test
+    fun `Enter below a doc comment line continues it`() {
+        start()
+        assertEquals("---\n--- ", typed("---\n|", "\n"))
+        assertEquals("local function f()\n   --- Sums.\n   --- ", typed("local function f()\n   --- Sums.\n      |", "\n"))
+        assertEquals("--- a\n--- b", typed("--- a\n|b", "\n"))
+        // A rule of dashes and a plain comment are no doc comments; neither is a line of a long string.
+        assertEquals("----\n", typed("----\n|", "\n"))
+        assertEquals("-- a\n", typed("-- a\n|", "\n"))
+        assertEquals("local s = [[\n---\n", typed("local s = [[\n---\n|", "\n"))
+    }
+
+    @Test
+    fun `Enter between braces the plugin split indents the empty line and the closer below`() {
         start()
         // As the plugin leaves "{|}" before the Enter: closer on its own line, at the opener line's indent.
         assertEquals("local function f()\n   local x = {\n      \n   }", typed("local function f()\n   local x = {\n|\n   }", "\n"))
         assertEquals("local x = foo({\n   \n})", typed("local x = foo({\n|\n   })", "\n"))
-        assertEquals("print(\n   \n)\n", typed("print(\n   |\n)\n", "\n"))
         // Only below a blank new line: Enter that carried code along leaves the closer as written.
         assertEquals("local t = {\n   a = 1,\n   b = 2\n  }", typed("local t = {\n   a = 1,\n|b = 2\n  }", "\n"))
     }

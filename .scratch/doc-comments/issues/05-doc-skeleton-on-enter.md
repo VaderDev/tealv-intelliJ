@@ -42,9 +42,11 @@ function foo(address: string, port: integer): boolean
   building; if LSP4IJ leaves it somewhere awkward, the fallback is a completion item offered on
   `---` with a snippet (LuaLS's approach), which places the caret with tab stops.
 - Skeleton shape: a blank `--- ` summary line first? `@return` per return value, or one?
-- Related, maybe its own ticket: Enter inside a doc block continues it with `--- ` (comment continuation).
-  The formatting work already edited `language-configuration.json`; check what IntelliJ's TextMate
-  support does with `onEnterRules` there.
+- Related: Enter below a `---` line continues the doc comment with `--- ` (done 2026-12-07, `format.on_type`,
+  server side). The skeleton builds on it: the same Enter, when the `---` line is alone above a function.
+- Caret: LSP4IJ puts the caret at the end of an edit covering it (comment continuation relies on that); a
+  multi-line skeleton inserted at the caret leaves it after the last line, so the summary line needs the
+  caret placed otherwise.
 
 ## Verify
 

@@ -9,10 +9,11 @@ import com.intellij.openapi.util.Ref
 import com.intellij.psi.PsiFile
 
 /**
- * Enter between a bracket pair opens an empty line inside it: `{|}` -> `{`, `|`, `}` on three lines.
- * The Teal server then indents both lines below the opener.
+ * Enter between braces opens an empty line inside them: `{|}` -> `{`, `|`, `}` on three lines.
+ * The Teal server then indents both lines below the opener. Parentheses and index brackets stay
+ * unsplit: their closer hugs the last argument (`f(\n        |)`).
  */
-class TealEnterBetweenBracketsHandler : EnterHandlerDelegateAdapter() {
+class TealEnterBetweenBracesHandler : EnterHandlerDelegateAdapter() {
 
     override fun preprocessEnter(
         file: PsiFile,
@@ -26,7 +27,7 @@ class TealEnterBetweenBracketsHandler : EnterHandlerDelegateAdapter() {
         val document = editor.document
         val text = document.charsSequence
         val offset = caretOffset.get()
-        if (offset == 0 || offset >= text.length || BRACKET_PAIRS[text[offset - 1]] != text[offset]) return Result.Continue
+        if (offset == 0 || offset >= text.length || text[offset - 1] != '{' || text[offset] != '}') return Result.Continue
         if (editor.textMateScopeAt(offset - 1)?.isCommentOrString() == true) return Result.Continue
         // The closer goes first, at the caret line's indent: the Enter itself still inserts at the caret, and
         // the closer's line keeps a sensible indent when the server doesn't answer in time.
@@ -34,9 +35,5 @@ class TealEnterBetweenBracketsHandler : EnterHandlerDelegateAdapter() {
         val indent = text.subSequence(lineStart, offset).takeWhile { it == ' ' || it == '\t' }
         document.insertString(offset, "\n$indent")
         return Result.Continue
-    }
-
-    private companion object {
-        val BRACKET_PAIRS = mapOf('(' to ')', '{' to '}', '[' to ']')
     }
 }

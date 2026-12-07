@@ -202,8 +202,10 @@ local record Open
    code: boolean
    -- Indent level of the line it opened on.
    base: integer
-   -- A bracket with code after it on its line: "f(a,\n      b)".
-   hanging: boolean
+   -- Lines inside all at +2, none continuing further: `(` and `[` wherever
+   -- they open ("f(\n      a)"), `{` with code after it on its line
+   -- ("f({ a,\n      b })").
+   wrapping: boolean
    -- Indent level of the lines inside it.
    inner: integer
 end
@@ -254,9 +256,9 @@ end
 
 -- Inside brackets, a line continues unless it follows the bracket, `,` or
 -- `;`. Type bodies separate fields by line breaks alone, so they never
--- continue; a hanging bracket's lines continue all alike, at its inner level.
+-- continue; a wrapping bracket's lines continue all alike, at its inner level.
 local function continues_in(top: Open, before: tl.Token): boolean
-   if top.closer == "end" or top.hanging then return false end
+   if top.closer == "end" or top.wrapping then return false end
    return not (before.kind == "," or before.kind == ";" or BRACKETS[before.kind as string] ~= nil)
 end
 
@@ -328,9 +330,12 @@ local function levels_of(tokens: {tl.Token}, items: {Item}, shape: Shape): {inte
                base = math.min(level, top and top.inner or 0)
             end
             local next_tk = tokens[it.token + 1]
-            local hanging = CLOSING_BRACKETS[expected] and next_tk.kind ~= "$EOF$" and next_tk.y == tk.y
-            local inner = base + (hanging and CONTINUATION_LEVELS or 1)
-            table.insert(stack, { closer = expected, code = code, base = base, hanging = hanging, inner = inner })
+            local hanging = next_tk.kind ~= "$EOF$" and next_tk.y == tk.y
+            -- Arguments and indices continue an expression; a table's fields
+            -- stand one level in, like a block's statements.
+            local wrapping = expected == ")" or expected == "]" or (expected == "}" and hanging)
+            local inner = base + (wrapping and CONTINUATION_LEVELS or 1)
+            table.insert(stack, { closer = expected, code = code, base = base, wrapping = wrapping, inner = inner })
          end
       end
    end
@@ -723,43 +728,69 @@ local function typed_levels(text: string, path: string, from: integer, to: integ
    return levels
 end
 
+-- Indent of a `---` doc comment line; nil for any other, a "----" rule too.
+local function doc_comment_indent(line: string): string
+   local indent, after = line:match("^([ \t]*)%-%-%-(.?)")
+   if indent and after ~= "-" then return indent end
+   return nil
+end
+
 -- Edits for a keystroke the editor reports: `ch` typed with the caret then
 -- on line `y` (1-based), `character` UTF-16 units in. Enter indents the new
--- line, and re-indents the one it leaves when that starts like a closer, and
--- the one below a blank new line when that does: "{\n|\n}", a bracket pair
--- the plugin split. A closer typed first on its line (`end`, `else`,
--- `until`, a bracket) re-indents that line. Everything else stays as typed.
+-- line for what is typed at the caret, a bracket closer it carried along
+-- following ("f(\n      |)"); below a `---` line, it continues the doc
+-- comment instead. It also re-indents the line it leaves when that starts
+-- like a closer, and the one below a blank new line when that does:
+-- "{\n|\n}", braces the plugin split. A closer typed first on its line
+-- (`end`, `else`, `until`, a bracket) re-indents that line. Everything else
+-- stays as typed.
 function format.on_type(text: string, path: string, y: integer, character: integer, ch: string, indent: string): {lsp.TextEdit}
    local offsets = line_offsets(text, y + 2)
    if not offsets[y] then return {} end
    local line = line_at(text, offsets, y)
-   local targets: {integer} = {}
-   local closer_below = false
-   if ch == "\n" then
-      if y > 1 and starts_like_closer(line_at(text, offsets, y - 1)) then table.insert(targets, y - 1) end
-      if line:sub(1, character):match("^[ \t]*$") then table.insert(targets, y) end
-      closer_below = offsets[y + 1] and line:match("^[ \t]*$") and starts_like_closer(line_at(text, offsets, y + 1))
-   elseif starts_like_closer(line) and closes_at(line, character, path) then
-      -- A closer is ASCII, so `character` counts bytes here.
-      table.insert(targets, y)
+   -- New leading blanks (or doc comment prefix), by line.
+   local leading: {integer:string} = {}
+   local function indent_to(t: integer, levels: {integer:integer})
+      if levels and levels[t] then leading[t] = indent:rep(levels[t]) end
    end
-   if #targets == 0 then return {} end
 
-   local levels = typed_levels(text, path, targets[1], y, offsets) or {}
-   if closer_below then
-      -- Apart: the blank line's level comes from the code above it alone.
-      local below = typed_levels(text, path, y + 1, y + 1, offsets)
-      levels[y + 1] = below and below[y + 1]
-      table.insert(targets, y + 1)
+   if ch ~= "\n" then
+      -- A closer is ASCII, so `character` counts bytes here.
+      if starts_like_closer(line) and closes_at(line, character, path) then
+         indent_to(y, typed_levels(text, path, y, y, offsets))
+      end
+   else
+      local above = y > 1 and line_at(text, offsets, y - 1) or nil
+      local leaves_closer = above and starts_like_closer(above)
+      local doc_indent = above and doc_comment_indent(above)
+      local at_line_start = line:sub(1, character):match("^[ \t]*$") ~= nil
+      if leaves_closer or at_line_start then
+         -- Levels of the text cut at the caret: a bracket closer after it
+         -- doesn't count, the line is for what is typed before it.
+         local cut = text
+         if at_line_start and line:sub(character + 1):match("^[%)%]}]") then cut = text:sub(1, offsets[y] + character - 1) end
+         local from = (leaves_closer or doc_indent ~= nil) and y - 1 or y
+         local levels = typed_levels(cut, path, from, y, cut == text and offsets or line_offsets(cut, y + 1))
+         if leaves_closer then indent_to(y - 1, levels) end
+         -- A level for the `---` line: it is no line of a long string or comment.
+         if at_line_start and doc_indent and levels and levels[y - 1] then
+            leading[y] = doc_indent .. "--- "
+         elseif at_line_start then
+            indent_to(y, levels)
+         end
+      end
+      if offsets[y + 1] and line:match("^[ \t]*$") and starts_like_closer(line_at(text, offsets, y + 1)) then
+         indent_to(y + 1, typed_levels(text, path, y + 1, y + 1, offsets))
+      end
    end
+
    local edits: {lsp.TextEdit} = {}
-   for _, t in ipairs(targets) do
-      local old = line_at(text, offsets, t):match("^[ \t]*")
-      local new = levels[t] and indent:rep(levels[t])
-      if new and new ~= old then
+   for t = y - 1, y + 1 do
+      local old = leading[t] and line_at(text, offsets, t):match("^[ \t]*")
+      if old and leading[t] ~= old then
          table.insert(edits, {
             range = { start = { line = t - 1, character = 0 }, ["end"] = { line = t - 1, character = #old } },
-            newText = new,
+            newText = leading[t],
          })
       end
    end

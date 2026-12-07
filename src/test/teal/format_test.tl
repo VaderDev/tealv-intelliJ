@@ -269,7 +269,7 @@ f(a,
       b)
 ]])
 
-formats("a hanging bracket's lines indent twice, a bracket ending its line once",
+formats("parentheses, index brackets and hanging braces indent twice, a brace ending its line once",
       [[
 cart:add("cheese",
 399, 5)
@@ -279,6 +279,11 @@ b = 2 .. c
 g(
 a,
 b)
+local x = t[
+i + 1]
+local u = {
+a = 1,
+}
 local function h(a: integer,
 b: integer)
 end
@@ -297,8 +302,13 @@ local t = { a = 1,
       b = 2 .. c
       .. d }
 g(
-   a,
-   b)
+      a,
+      b)
+local x = t[
+      i + 1]
+local u = {
+   a = 1,
+}
 local function h(a: integer,
       b: integer)
 end

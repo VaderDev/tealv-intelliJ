@@ -3,14 +3,16 @@
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
 Last updated: 2026-12-07 (project index and debugger attach retry, tickets 10 and 07, both on `main`; user tried
-on-type indentation: works; Enter between brackets now opens an empty line, Reformat Code drops spaces in `[ ]`;
+on-type indentation: works; Enter between braces opens an empty line, `(`/`[` contents at +2 with the closer hugging
+the caret, `---` continues on Enter; Reformat Code drops spaces in `[ ]`;
 `main` unpushed, 0.10.0 not uploaded yet; 0.9.1 was never uploaded).
 
 ## Next step
 
-**Try Enter between brackets in the IDE** (user; the rest of on-type indentation checked out, 2026-12-07):
-`local x = {|}`, `foo(|)`, `t[|]` + Enter -> caret on an indented empty line, closer below at the opener's level;
-nothing splits inside a comment or string (`-- {|}`). Also Reformat Code on `foo [ 2 ]`, and the debugger's attach
+**Try the Enter refinements in the IDE** (user asked 2026-12-07 after trying the first round): `local x = {|}` + Enter
+-> caret on an indented empty line, `}` below at the opener's level, nothing splits in `-- {|}`; `cart:add("cheese",|)`,
+`cart:add(|)`, `cart[|]` + Enter -> caret at +2 with the closer right after it; `---|` + Enter -> `--- |`. Reformat
+Code now puts `(`/`[` contents at +2 also when the bracket ends its line. Also Reformat Code on `foo [ 2 ]`, and the debugger's attach
 retry (item 2 below). Then **release 0.10.0**, which includes it (user, 2026-12-07:
 folded in; changeNotes, README and `plugin.xml` say so).
 
@@ -133,7 +135,11 @@ In 0.10.0 too, committed after the bump (on `main`, unpushed):
   "Teal" configuration's new "Wait for the host" (10 s), so a compound configuration can start host and debugger;
   ticket 06 superseded. Failures print one plain line by kind instead of two wrapped exceptions; a host killed
   mid-session ends the session. Not tried in the IDE.
-- **Enter between brackets** (`TealEnterBetweenBracketsHandler`): `{|}` + Enter splits into three lines. The plugin
+- **Enter refinements** (2026-12-07, second round): only braces split (`TealEnterBetweenBracesHandler`); a carried
+  `)`/`]`/`}` hugs the caret at the content level; `(`/`[` contents at +2 wherever they open (Reformat Code too);
+  `---` continues on Enter. Server tests on Lua 5.5, 5.1, LuaJIT; not tried in the IDE. The messy `cart[|]` split the
+  user saw (blank line plus caret mid-indent) is gone with `[` no longer split; its cause wasn't found.
+- **Enter between braces** (`TealEnterBetweenBracesHandler`): `{|}` + Enter splits into three lines. The plugin
   moves the closer down before the Enter (LSP4IJ puts the caret past any edit starting at it, so the server can't);
   the server re-indents a closer line below a blank new line. Server tests only; not tried in the IDE.
 - **No spaces in index brackets**: `foo [ 2 ]` -> `foo[2]`; table keys keep their outer spaces.

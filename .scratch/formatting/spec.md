@@ -49,9 +49,10 @@ Reformat Code (whole file or selection) fixes indentation and a few spacing rule
   `then`/`do` on a wrapped line opens its body one level below the statement (`if a\n      and b then` ->
   body at +1 from `if`, the wrapped line at +2). Alignment to a column (`and` under `lex_decimals`) becomes two
   levels.
-- **Hanging brackets** (user, 2026-12-06): a bracket with code after it on its line puts the lines inside at +2,
-  all alike (`cart:add("cheese",\n      399, 5)`, a parameter list too); a bracket ending its line keeps +1 for
-  its elements (`g(\n   a,\n   b)`, tables opened with `{` at the line end).
+- **Bracket levels**: a bracket with code after it on its line puts the lines inside at +2, all alike
+  (`cart:add("cheese",\n      399, 5)`, a parameter list too) (user, 2026-12-06). `(` and `[` do so wherever they
+  open (`g(\n      a,\n      b)`): arguments and indices continue an expression (user, 2026-12-07; was +1 at the
+  line end). A `{` ending its line keeps +1 for its fields, like a block's statements.
 - **Indent unit from the editor**: LSP `FormattingOptions` (`tabSize`, `insertSpaces`), i.e. the IDE's indent
   settings for the file (Other File Types, or `.editorconfig`). No setting of ours.
 - **Safety**: a text formats only when it lexes, parses and balances, and the result re-lexes to the same tokens
@@ -68,10 +69,14 @@ Reformat Code (whole file or selection) fixes indentation and a few spacing rule
   (the last top-level statement, blocks still open, tl's recovered tree). Enter indents the new line, and re-indents
   the line it leaves when that starts like a closer (`end` dedented as typed, then grown into `ending`); a closer
   typed first on its line (`end`, `else`, `until`, a bracket) re-indents it. A new line with no token yet continues
-  (+2) after an operator, `.`, `:`, `,`, `and`/`or`/`not` in a block; inside brackets by the bracket rule. Enter between a bracket pair (`{|}`, `(|)`, `[|]`, outside comments and
-  strings) first moves the closer to a line of its own (`TealEnterBetweenBracketsHandler`, plugin side: an edit
-  starting at the caret makes LSP4IJ move the caret past it), then indents both lines; the server re-indents a line
-  starting like a closer below a blank new line. Nothing
+  (+2) after an operator, `.`, `:`, `,`, `and`/`or`/`not` in a block; inside brackets by the bracket rule. A bracket
+  closer Enter carried along stays after the caret, the line indented for what is typed before it
+  (`cart:add("cheese",\n      |)`, `f(\n      |)`, `t[\n      |]`) (user, 2026-12-07); a carried `end` still dedents.
+  Enter between braces (`{|}`, outside comments and strings) first moves the closer to a line of its own
+  (`TealEnterBetweenBracesHandler`, plugin side: an edit starting at the caret makes LSP4IJ move the caret past it),
+  then indents both lines; the server re-indents a line starting like a closer below a blank new line. Below a
+  `---` line (not `----`, not inside a long string), Enter continues the doc comment: `--- ` at that line's indent
+  (user, 2026-12-07). Nothing
   inside a long string or comment, nothing past a lex error. The TextMate `indentationRules` stay as the editor's
   first guess, kept when the server doesn't answer in time.
 
