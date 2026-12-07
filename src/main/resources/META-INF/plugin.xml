@@ -4,24 +4,51 @@
     <vendor url="https://github.com/VaderDev/tealv-intelliJ">VaderDev</vendor>
 
     <description><![CDATA[
-    <p>Teal (.tl) support for IntelliJ IDEA, CLion and the other IntelliJ-based IDEs: syntax and semantic
-    highlighting (locals, parameters, globals, fields, functions and types in your color scheme's standard colors;
-    built-in types and the standard library in their own, under Color Scheme | Teal), inline diagnostics, hover and
-    completion with doc comments, go-to-definition (including from a <code>require</code> string to the module's file),
-    type definition, signature help, highlight usages, Find Usages and rename across the project, Go to Implementation
-    from a record field to its method bodies, a quick fix that adds the missing <code>require</code> for an unknown
-    global type, and Reformat Code, with the same indentation while typing and a block's missing <code>end</code> added on
-    Enter.</p>
-    <p>Debugging: a Teal run configuration attaches to a host application running Teal and Lua under emmy_core, waiting
-    for it to start if need be, with breakpoints in <code>.tl</code> and <code>.lua</code> files. The debug adapter,
-    <a href="https://github.com/EmmyLuaLs/emmylua_dap">emmylua_dap</a>, is downloaded on first use.</p>
-    <p>Language intelligence comes from a small language server bundled with the plugin and built on the
-    <a href="https://github.com/teal-language/tl">tl</a> compiler, run through
-    <a href="https://github.com/redhat-developer/lsp4ij">LSP4IJ</a>. It needs only a Lua interpreter (5.1 to 5.5
-    or LuaJIT), found on PATH or set in Settings | Languages &amp; Frameworks | Teal: tl 0.24.8 comes bundled, and a
-    <code>tl</code> rock of that version or newer installed for that interpreter takes precedence. Syntax highlighting reuses
-    <a href="https://github.com/teal-language/vscode-teal">vscode-teal</a>'s MIT-licensed TextMate grammar; semantic
-    highlighting comes from the bundled server.</p>
+    <p><a href="https://github.com/teal-language/tl">Teal</a> (<code>.tl</code>) support for IntelliJ IDEA, CLion and
+    the other IntelliJ-based IDEs, Community editions included. Type errors as you type, navigation and rename across
+    the whole project, Reformat Code, and a debugger for Teal running inside your own application.</p>
+    <p>The only thing to install is a Lua interpreter. The <code>tl</code> compiler and the language server ship inside
+    the plugin; no LuaRocks, no separate server.</p>
+    <ul>
+      <li><b>The compiler's own errors.</b> Diagnostics come from <code>tl</code> itself, run as a library with your
+      <code>tlconfig.lua</code>, so the editor reports what your build reports.</li>
+      <li><b>The whole project, not just open files.</b> Find Usages, rename, Go to Implementation and the add-require
+      quick fix see every <code>.tl</code> file under the project, closed ones included.</li>
+      <li><b>Debugging where Teal runs.</b> Attach to a game engine or any other program that embeds Lua; breakpoints,
+      stepping and variables work in the <code>.tl</code> source.</li>
+      <li><b>Your color scheme.</b> <code>.tl</code> files take the scheme's standard colors, like Lua files, refined
+      by what the type checker knows: locals, parameters, globals, fields and types each get their own.</li>
+    </ul>
+    <p><b>Features</b></p>
+    <ul>
+      <li>Syntax and semantic highlighting; built-in types and the standard library under Color Scheme | Teal.</li>
+      <li>Inline diagnostics, completion and signature help.</li>
+      <li>Hover and the completion popup show the declaration's doc comment: markdown, Doxygen tags such as
+      <code>@param</code> rendered.</li>
+      <li>Go to Definition (also from a <code>require</code> string to the module's file), Go to Type Definition, Go to
+      Implementation from a record field to its method bodies.</li>
+      <li>Highlight usages, Find Usages and rename across the project.</li>
+      <li>Alt+Enter on <code>unknown type X</code> adds the <code>require</code> of the module declaring it.</li>
+      <li>Reformat Code (file or selection), the same indentation while typing, and a block's missing
+      <code>end</code> added on Enter.</li>
+      <li>A Teal run configuration that attaches to a host application linking emmy_core, with breakpoints in
+      <code>.tl</code> and <code>.lua</code> files.</li>
+    </ul>
+    <p><b>Requirements</b></p>
+    <ul>
+      <li>Lua 5.1 to 5.5 or LuaJIT, found on PATH or set in Settings | Languages &amp; Frameworks | Teal. It only runs
+      the language server, so it needn't match the Lua your application embeds.</li>
+      <li><code>tl</code> 0.24.8 comes bundled. A <code>tl</code> rock at least that new takes precedence, or pick a
+      <code>tl.lua</code> of your own in the settings.</li>
+      <li><code>tlconfig.lua</code> at the project root is honored: <code>include_dir</code>, <code>source_dir</code>,
+      <code>build_dir</code>, <code>global_env_def</code>, <code>disable_warnings</code>, <code>warning_error</code>.</li>
+      <li>Debugging: the host application links <a href="https://github.com/EmmyLua/EmmyLuaDebugger">emmy_core</a>;
+      the debug adapter, <a href="https://github.com/EmmyLuaLs/emmylua_dap">emmylua_dap</a>, is downloaded and
+      hash-checked on first use.</li>
+    </ul>
+    <p>Built on <a href="https://github.com/redhat-developer/lsp4ij">LSP4IJ</a>, with
+    <a href="https://github.com/teal-language/vscode-teal">vscode-teal</a>'s MIT-licensed TextMate grammar. Setup,
+    every option and the debugging guide: <a href="https://github.com/VaderDev/tealv-intelliJ">README</a>.</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

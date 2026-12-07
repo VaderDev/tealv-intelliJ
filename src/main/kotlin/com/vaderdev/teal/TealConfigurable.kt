@@ -46,7 +46,10 @@ class TealConfigurable : BoundConfigurable("Teal") {
                 )
                     .bindText(settings::luaInterpreter)
                     .align(AlignX.FILL)
-                    .comment("Leave blank to auto-detect it on PATH.")
+                    .comment(
+                        "Runs the Teal server only; it needn't match the Lua your application embeds. " +
+                            "Blank: the first lua, lua5.x or luajit on PATH.",
+                    )
                     .component
             }
             buttonsGroup("tl library:") {
