@@ -79,4 +79,13 @@ function rpc.notify(method: string, params: any)
    rpc.write({ method = method, params = params })
 end
 
+local last_request_id = 0
+
+-- Sends a request to the client. Its response arrives as an ordinary message,
+-- one without a method.
+function rpc.request(method: string, params?: any)
+   last_request_id = last_request_id + 1
+   rpc.write({ id = last_request_id, method = method, params = params })
+end
+
 return rpc

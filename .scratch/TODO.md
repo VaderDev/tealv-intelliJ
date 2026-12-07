@@ -2,10 +2,10 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-07 (rename fixed for the IDE's root URI and saves rebuild less, committed, IDE check
-taken as passed until the user reports; docs brought up to date since the fork: README with Debugging section, plugin.xml
-description, LICENSE notices, CLAUDE.md layout, docs/agents, glossary, stale ticket and spec statuses; debugger
-attach retry is the high priority; otherwise base functionality over extras such as formatting).
+Last updated: 2026-12-07 (ticket 06 fixed, uncommitted: the server watches `.tl` files and `tlconfig.lua`, so a
+rename's closed module, a checkout or a config change re-check open files without a save; IDE check pending.
+`./gradlew runClion` added, uncommitted: sandboxed CLion, not yet run by the user on Windows. Debugger attach retry
+is the high priority; otherwise base functionality over extras such as formatting).
 
 ## Next step
 
@@ -40,15 +40,19 @@ Base functionality first (user, 2026-12-06), in this order:
    sixth amendment), two saves 1.67 s -> 0.73 s here. First cut compared only the saved file, so a rename's
    closed callee kept its old name in the env until the next rebuild (user's report: the new call stayed
    unknown, colored as a plain member); every loaded module is compared now.
+   **Ticket 06 fixed (uncommitted, user's IDE check pending)** (`.scratch/navigation/issues/06-rename-leaves-callers-stale.md`):
+   renaming `cart:add` from the open `hello-shop.tl` (`../teal`) left `invalid key 'asd'` errors and the plain
+   member color until a save. The server now registers `workspace/didChangeWatchedFiles` (`**/*.tl`,
+   `**/tlconfig.lua`; ADR 0001 seventh amendment), captures module text as tl reads it, and sends
+   `workspace/semanticTokens/refresh` after re-checks it starts. To check in the IDE: the ticket's repro, no
+   error and the member function color on `cart:asd` with hello-shop.tl unsaved; also a `tlconfig.lua` edit.
 3. **Document symbols** (`textDocument/documentSymbol`): Structure view, breadcrumbs, File Structure
    popup (Ctrl+F12), all empty for `.tl` today. Records (nested), enums, interfaces, functions, methods,
    top-level locals; names and positions are in tl's type report / `symbols_by_file`.
 4. **Workspace symbols** (`workspace/symbol`): Go to Symbol for `.tl`. Can reuse the scan env Find Usages
    builds; mind the first-call cost on big projects.
-5. **Files changed on disk** (`workspace/didChangeWatchedFiles`): the env is only rebuilt on an open
-   document's save, so a `git checkout`, another tool's edit, a new file or a `tlconfig.lua` change
-   leaves diagnostics stale (the config is read once, at initialize). Register the watcher (client
-   capability `dynamicRegistration`) for `**/*.tl` and `tlconfig.lua`; rebuild env and config.
+5. **Files changed on disk** done with ticket 06 (uncommitted): watched `.tl` and `tlconfig.lua` changes rebuild
+   the env when a require would load something else, or the config changed.
 
 Then the queue as agreed before:
 
@@ -117,6 +121,10 @@ Then the queue as agreed before:
   Never write into the Windows build dirs (`build/`, `.gradle/`, `.intellijPlatform/`, `.kotlin/`).
 - Server tests on other Lua versions: put a `lua` symlink to `lua5.1`/`lua5.2`/`lua5.3`/`luajit`
   first on PATH. All passed on 2026-12-06.
+- Dev loop without IDE restarts: `./gradlew runIde` (IC) or `runClion` (CLion: `clionVersion`, or the install at
+  `tealClionPath`), then `prepareSandbox` / `prepareSandbox_runClion` + refocus reloads the plugin (dynamic plugin,
+  auto-reload). Checked here only that the runClion sandbox gets lsp4ij and the plugin; the CLion launch itself and
+  the reload are unverified until the user runs it on Windows.
 - The user runs Windows tests from MSYS2 (`./gradlew test`); Gradle prints full failure messages,
   and server test failures carry the server's stderr.
 

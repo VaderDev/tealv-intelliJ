@@ -126,6 +126,15 @@ local record lsp
       rootUri: string
       rootPath: string
       workspaceFolders: {WorkspaceFolder}
+      capabilities: any -- read through a path of keys, see server.tl
+   end
+
+   record FileEvent
+      uri: string
+   end
+
+   record DidChangeWatchedFilesParams
+      changes: {FileEvent}
    end
 
    record TextDocumentParams

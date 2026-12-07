@@ -75,7 +75,10 @@ class TealServerTest {
             "processId" to null,
             // As LSP4IJ sends it: a directory URI ends in "/".
             "rootUri" to fileUri(projectRoot) + "/",
-            "capabilities" to emptyMap<String, Any>(),
+            "capabilities" to mapOf("workspace" to mapOf(
+                "didChangeWatchedFiles" to mapOf("dynamicRegistration" to true),
+                "semanticTokens" to mapOf("refreshSupport" to true),
+            )),
         ))
         notify("initialized", emptyMap<String, Any>())
         return response
@@ -212,7 +215,8 @@ class TealServerTest {
 
     @Test
     fun `saving any file picks up a closed module changed on disk`() {
-        // A rename writes closed files without a didSave of their own.
+        // A client that doesn't watch files reports only saves of open ones; a closed file written
+        // by a rename shows on the next of them.
         start()
         writeDependency(returning = "integer")
         val uri = open("main.tl", MAIN_USING_DEP)
@@ -235,6 +239,65 @@ class TealServerTest {
 
         writeDependency(returning = "integer")
         notify("textDocument/didSave", mapOf("textDocument" to mapOf("uri" to fileUri(File(projectRoot, "dep.tl")))))
+        assertEquals(0, diagnosticsFor(uri).size())
+    }
+
+    @Test
+    fun `the server asks to watch tl files and tlconfig lua`() {
+        start()
+        val request = next { it.get("method")?.asString == "client/registerCapability" }
+        val registration = request.getAsJsonObject("params").getAsJsonArray("registrations").single().asJsonObject
+        assertEquals("workspace/didChangeWatchedFiles", registration.get("method").asString)
+        val globs = registration.getAsJsonObject("registerOptions").getAsJsonArray("watchers")
+            .map { it.asJsonObject.get("globPattern").asString }
+        assertEquals(listOf("**/*.tl", "**/tlconfig.lua"), globs)
+    }
+
+    @Test
+    fun `a closed module written by a rename re-checks its callers without a save`() {
+        // .scratch/navigation/issues/06: the IDE applies a rename to the open caller as an unsaved edit
+        // and writes the closed module to disk, which reaches the server only as a watched change.
+        val legend = semanticLegend(start())
+        val cart = writeFile("shop/cart.tl", "local record Cart\n   total: integer\nend\nfunction Cart:add(price: integer)\n   self.total = self.total + price\nend\nreturn Cart\n")
+        val main = "local Cart = require(\"shop.cart\")\nlocal cart: Cart = { total = 0 }\ncart:add(45)\ncart:add(12)\n"
+        val (uri, first) = openWorkspaceDocument("main.tl", main)
+        assertEquals(emptyList<JsonObject>(), first)
+
+        // "cart:add(45)" -> add at 2:5
+        val changes = at("textDocument/rename", uri, line = 2, character = 5, mapOf("newName" to "put")).asJsonObject
+            .getAsJsonObject("changes")
+        val renamed = applyEdits(main, changes.getAsJsonArray(uri))
+        change(uri, renamed, version = 2)
+        assertEquals(2, diagnosticsFor(uri).size(), "the env still holds cart.tl as loaded")
+
+        cart.writeText(applyEdits(cart.readText(), changes.getAsJsonArray(fileUri(cart))))
+        watchedChange(cart)
+        assertEquals(0, diagnosticsFor(uri).size())
+        // Colors follow the type too, once the client asks again: "cart:put" is a method now.
+        next { it.get("method")?.asString == "workspace/semanticTokens/refresh" }
+        assertEquals("method", semanticTokens(uri, renamed, legend).at("put", 1)?.first)
+    }
+
+    @Test
+    fun `a watched module created on disk re-checks the files that could not find it`() {
+        start()
+        val uri = open("main.tl", MAIN_USING_DEP)
+        assertTrue(diagnosticsFor(uri).toString().contains("module not found"))
+
+        writeDependency(returning = "integer")
+        watchedChange(File(projectRoot, "dep.tl"), type = 1)
+        assertEquals(0, diagnosticsFor(uri).size())
+    }
+
+    @Test
+    fun `a changed tlconfig lua moves the module folders`() {
+        start()
+        writeFile("lib/dep.tl", "local M = {}\nfunction M.value(): integer\n  return 1\nend\nreturn M\n")
+        val uri = open("main.tl", MAIN_USING_DEP)
+        assertTrue(diagnosticsFor(uri).toString().contains("module not found"))
+
+        val config = writeFile("tlconfig.lua", "return { include_dir = { \"lib\" } }\n")
+        watchedChange(config)
         assertEquals(0, diagnosticsFor(uri).size())
     }
 
@@ -729,7 +792,6 @@ class TealServerTest {
         diagnosticsFor(uri)
         File(projectRoot, "third.tl").writeText("require(\"shapes\")\nlocal t: Shape = nil\nreturn t\n")
         notify("textDocument/didSave", mapOf("textDocument" to mapOf("uri" to uri)))
-        diagnosticsFor(uri)
 
         assertEquals(
             listOf(Triple("main.tl", 2, 10), Triple("other.tl", 1, 23), Triple("shapes.tl", 0, 14), Triple("third.tl", 1, 9)),
@@ -1361,14 +1423,21 @@ class TealServerTest {
     }
 
     private fun startWithSemantic(text: String = SEMANTIC_MAIN): SemanticTokens {
-        val provider = start().getAsJsonObject("result").getAsJsonObject("capabilities")
-            .getAsJsonObject("semanticTokensProvider").getAsJsonObject("legend")
-        val types = provider.getAsJsonArray("tokenTypes").map { it.asString }
-        val modifiers = provider.getAsJsonArray("tokenModifiers").map { it.asString }
+        val legend = semanticLegend(start())
         File(projectRoot, "lib.d.tl").writeText(SEMANTIC_LIB)
         val uri = open("main.tl", text)
         diagnosticsFor(uri)
+        return semanticTokens(uri, text, legend)
+    }
 
+    private fun semanticLegend(initializeResponse: JsonObject): JsonObject =
+        initializeResponse.getAsJsonObject("result").getAsJsonObject("capabilities")
+            .getAsJsonObject("semanticTokensProvider").getAsJsonObject("legend")
+
+    /** The semantic tokens of the open document [uri], whose current text is [text]. */
+    private fun semanticTokens(uri: String, text: String, legend: JsonObject): SemanticTokens {
+        val types = legend.getAsJsonArray("tokenTypes").map { it.asString }
+        val modifiers = legend.getAsJsonArray("tokenModifiers").map { it.asString }
         val response = request("textDocument/semanticTokens/full", mapOf("textDocument" to mapOf("uri" to uri)))
         val data = response.getAsJsonObject("result").getAsJsonArray("data").map { it.asInt }
         val byStart = mutableMapOf<Pair<Int, Int>, Pair<String, Set<String>>>()
@@ -1535,6 +1604,13 @@ class TealServerTest {
         notify("textDocument/didChange", mapOf(
             "textDocument" to mapOf("uri" to uri, "version" to version),
             "contentChanges" to listOf(mapOf("text" to text)),
+        ))
+    }
+
+    /** A workspace/didChangeWatchedFiles for [file]; [type] is LSP's FileChangeType, 1 created, 2 changed. */
+    private fun watchedChange(file: File, type: Int = 2) {
+        notify("workspace/didChangeWatchedFiles", mapOf(
+            "changes" to listOf(mapOf("uri" to fileUri(file), "type" to type)),
         ))
     }
 

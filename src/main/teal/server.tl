@@ -50,6 +50,7 @@ local record Message
    method: string
    id: rpc.Id
    params: any
+   error: any -- in a response to the server's own request
 end
 
 -- Handlers take the decoded params and return the result (requests) or
@@ -58,6 +59,10 @@ local type Handler = function(params: any): any
 
 local workspace: Workspace
 local shutdown_requested = false
+-- The client can watch files for the server (workspace/didChangeWatchedFiles).
+local can_watch_files = false
+-- The client re-requests semantic tokens on workspace/semanticTokens/refresh.
+local can_refresh_tokens = false
 
 local function publish(doc: Workspace.Document)
    local check = workspace:check(doc)
@@ -68,8 +73,11 @@ local function publish(doc: Workspace.Document)
    })
 end
 
+-- Re-checks every open document. The client asks for semantic tokens only as
+-- a document changes, so colors that follow a type need the refresh.
 local function publish_all()
    for _, doc in pairs(workspace.documents) do publish(doc) end
+   if can_refresh_tokens then rpc.request("workspace/semanticTokens/refresh") end
 end
 
 local function root_from(params: lsp.InitializeParams): string
@@ -86,10 +94,23 @@ end
 local requests: {string:Handler} = {}
 local notifications: {string:Handler} = {}
 
+-- A client capability flag by its path of keys; any level may be missing.
+local function client_supports(params: lsp.InitializeParams, ...: string): boolean
+   local node = params.capabilities
+   for _, key in ipairs({ ... }) do
+      if type(node) ~= "table" then return false end
+      node = (node as {string:any})[key]
+   end
+   return node == true
+end
+
 requests["initialize"] = function(params: any): any
-   workspace = Workspace.new(root_from(params as lsp.InitializeParams), {
+   local p = params as lsp.InitializeParams
+   workspace = Workspace.new(root_from(p), {
       rebuild_every = tonumber(os.getenv("TEAL_SERVER_REBUILD_EVERY")) as integer,
    })
+   can_watch_files = client_supports(p, "workspace", "didChangeWatchedFiles", "dynamicRegistration")
+   can_refresh_tokens = client_supports(p, "workspace", "semanticTokens", "refreshSupport")
    return {
       capabilities = {
          textDocumentSync = {
@@ -218,7 +239,19 @@ requests["teal/breakpointLines"] = function(params: any): any
    return #targets > 0 and targets or json.array()
 end
 
-notifications["initialized"] = function(): any end
+-- Files change on disk without a didSave: a rename writes the closed files it
+-- edits, so do a checkout and other tools. Registered, not announced in
+-- initialize: LSP has no static capability for it.
+notifications["initialized"] = function(): any
+   if not can_watch_files then return end
+   rpc.request("client/registerCapability", {
+      registrations = { {
+         id = "teal-watched-files",
+         method = "workspace/didChangeWatchedFiles",
+         registerOptions = { watchers = { { globPattern = "**/*.tl" }, { globPattern = "**/tlconfig.lua" } } },
+      } },
+   })
+end
 
 notifications["exit"] = function(): any
    os.exit(shutdown_requested and 0 or 1)
@@ -243,8 +276,20 @@ notifications["textDocument/didChange"] = function(params: any): any
    end
 end
 
+-- A watched save reports the file once more; the second report finds nothing
+-- new and re-checks nothing.
 notifications["textDocument/didSave"] = function(params: any): any
-   if workspace:save((params as lsp.TextDocumentParams).textDocument.uri) then publish_all() end
+   local u = (params as lsp.TextDocumentParams).textDocument.uri
+   if workspace:disk_changed({ uri.to_path(u) }) then publish_all() end
+end
+
+notifications["workspace/didChangeWatchedFiles"] = function(params: any): any
+   local changed: {string} = {}
+   for _, change in ipairs((params as lsp.DidChangeWatchedFilesParams).changes or {}) do
+      local path = type(change.uri) == "string" and uri.to_path(change.uri)
+      if path then changed[#changed + 1] = path end
+   end
+   if workspace:disk_changed(changed) then publish_all() end
 end
 
 notifications["textDocument/didClose"] = function(params: any): any
@@ -258,7 +303,10 @@ local function handle(message: Message)
    if params == json.null then params = nil end
    params = params or {}
 
-   if method == nil then return end -- a response to something we never send
+   if method == nil then -- a response to the server's own request
+      if message.error ~= nil then log("request ", tostring(id), " failed: ", json.encode(message.error)) end
+      return
+   end
 
    if id ~= nil then
       local handler = requests[method]

@@ -45,3 +45,4 @@ From a field declaration, a call or a method body, you can reach every usage and
 3. [03: Go to Implementation](issues/03-go-to-implementation.md) (blocked by 02)
 4. [04: Highlight usages](issues/04-highlight-usages.md) (blocked by 02)
 5. [05: Rename](issues/05-rename.md) (blocked by 04)
+6. [06: Rename leaves callers checked against the old module](issues/06-rename-leaves-callers-stale.md) (bug, resolved)
