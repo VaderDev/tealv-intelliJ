@@ -30,6 +30,10 @@ _Avoid_: "teal-language-server" (the third-party server it replaced), "the LSP" 
 Every `.tl` file (`.d.tl` included) under the project root, minus the `build_dir` from `tlconfig.lua` and hidden folders. Find Usages and Go to Implementation search all of it; open files count with their editor text, the rest as they are on disk.
 _Avoid_: "project" (the IDE's notion, which can hold several roots), "source dir" (`source_dir` is narrower).
 
+**project index**
+The [Teal server](#teal-server)'s cached view of the [workspace](#workspace): its files, and per file the words its text has and the names its top-level statements declare. Built on first use, then kept current by what the client reports (document edits, watched file changes, folders moved with their files) instead of a walk per request. The [missing-require quick fix](#missing-require-quick-fix) and Find Usages ask it which files mention a name.
+_Avoid_: "symbol table" (tl's, per env), "cache" alone (the `tl` env caches modules too).
+
 **`tl` env**
 The Teal server's single `tl` environment, which every open document is checked against. It holds the project's predefined globals and caches every required module as it was loaded: an open document's editor text, else the file on disk. It is rebuilt when a require it answered would now load another file or text (checked on a save, a file change the client watches, and the plugin's settle once typing pauses), when `tlconfig.lua` changes, and after a fixed number of edits.
 

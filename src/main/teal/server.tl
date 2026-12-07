@@ -129,10 +129,11 @@ end
 
 requests["initialize"] = function(params: any): any
    local p = params as lsp.InitializeParams
+   can_watch_files = client_supports(p, "workspace", "didChangeWatchedFiles", "dynamicRegistration")
    workspace = Workspace.new(root_from(p), {
       rebuild_every = tonumber(os.getenv("TEAL_SERVER_REBUILD_EVERY")) as integer,
+      watched = can_watch_files,
    })
-   can_watch_files = client_supports(p, "workspace", "didChangeWatchedFiles", "dynamicRegistration")
    can_refresh_tokens = client_supports(p, "workspace", "semanticTokens", "refreshSupport")
    return {
       capabilities = {
@@ -274,14 +275,22 @@ end
 
 -- Files change on disk without a didSave: a rename writes the closed files it
 -- edits, so do a checkout and other tools. Registered, not announced in
--- initialize: LSP has no static capability for it.
+-- initialize: LSP has no static capability for it. LSP4IJ matches a folder's
+-- creation or deletion by the folder's own path, which no "*.tl" matches, so
+-- the project index hears of moved folders through the catch-all.
+local WATCH_CREATE_DELETE = 5 -- LSP WatchKind Create (1) + Delete (4)
+
 notifications["initialized"] = function(): any
    if not can_watch_files then return end
    rpc.request("client/registerCapability", {
       registrations = { {
          id = "teal-watched-files",
          method = "workspace/didChangeWatchedFiles",
-         registerOptions = { watchers = { { globPattern = "**/*.tl" }, { globPattern = "**/tlconfig.lua" } } },
+         registerOptions = { watchers = {
+            { globPattern = "**/*.tl" },
+            { globPattern = "**/tlconfig.lua" },
+            { globPattern = "**/*", kind = WATCH_CREATE_DELETE },
+         } },
       } },
    })
 end

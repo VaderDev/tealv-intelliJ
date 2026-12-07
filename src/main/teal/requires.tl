@@ -1,16 +1,16 @@
--- Text-level logic for requires: the missing-require quick fix (an
+-- Text-level logic for requires: the missing-require quick fix's edit (an
 -- `unknown type X` diagnostic -> add a bare require of each workspace module
--- declaring a global X) and require targets (a require's module name -> the
--- file tl resolves it to). Line scans, not parsing, as in tickets 04 and 05.
+-- declaring a global X; the project index finds those) and require targets
+-- (a require's module name -> the file tl resolves it to). Line scans, not
+-- parsing, as in tickets 04 and 05.
 
 local tl = require("tl")
 
 local record requires
-   tl_files: function(root: string): {string}
 end
 
 local paths = require("paths")
-local SEP, WINDOWS = paths.SEP, paths.WINDOWS
+local SEP = paths.SEP
 
 -- `require("x")`, `require "x"`, `require('x')`; captures the module name.
 local REQUIRE_CALL = "%f[%w_]require%s*%(?%s*[\"']([^\"']+)[\"']"
@@ -58,58 +58,6 @@ end
 
 function requires.statement(module: string): string
    return 'require("' .. module .. '")'
-end
-
-local function shell_quote(s: string): string
-   if WINDOWS then return '"' .. s .. '"' end
-   return "'" .. s:gsub("'", "'\\''") .. "'"
-end
-
--- Every .tl file under root, sorted, skipping hidden directories. Plain Lua
--- can't list directories, so this asks the OS.
-local function tl_files(root: string): {string}
-   local cmd: string
-   if WINDOWS then
-      cmd = "dir /s /b /a-d " .. shell_quote(root .. "\\*.tl") .. " 2>nul"
-   else
-      cmd = "find " .. shell_quote(root) .. " -mindepth 1 -name '.*' -prune -o -type f -name '*.tl' -print 2>/dev/null"
-   end
-   local files: {string} = {}
-   local pipe = io.popen(cmd)
-   if not pipe then return files end
-   for path in pipe:lines() do
-      local rel = path:sub(#root + 2)
-      if not (WINDOWS and ("\\" .. rel):find("\\%.")) then files[#files + 1] = path end
-   end
-   pipe:close()
-   table.sort(files)
-   return files
-end
-requires.tl_files = tl_files
-
-local function declares_global(path: string, name: string): boolean
-   local f = io.open(path, "r")
-   if not f then return false end
-   for line in f:lines() do
-      for _, kind in ipairs({ "record", "enum", "interface", "type" }) do
-         if line:find("^%s*global%s+" .. kind .. "%s+" .. name .. "%f[^%w_]") then
-            f:close()
-            return true
-         end
-      end
-   end
-   f:close()
-   return false
-end
-
--- Workspace .tl files with a `global record|enum|interface|type <name>`
--- declaration, excluding exclude_path. Scanned on demand; there's no index.
-function requires.find_global_declarations(root: string, name: string, exclude_path: string): {string}
-   local found: {string} = {}
-   for _, path in ipairs(tl_files(root)) do
-      if path ~= exclude_path and declares_global(path, name) then found[#found + 1] = path end
-   end
-   return found
 end
 
 -- The name that requires path from the first of dirs containing it, nil if

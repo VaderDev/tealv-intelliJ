@@ -2,8 +2,9 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-07 (user tried on-type indentation: works; Enter between brackets now opens an empty line,
-Reformat Code drops spaces in `[ ]`; `main` unpushed, 0.10.0 not uploaded yet; 0.9.1 was never uploaded).
+Last updated: 2026-12-07 (project index built on branch `aa/project-index-3d949a`, rebased on `main`, not merged;
+user tried on-type indentation: works; Enter between brackets now opens an empty line, Reformat Code drops spaces
+in `[ ]`; `main` unpushed, 0.10.0 not uploaded yet; 0.9.1 was never uploaded).
 
 ## Next step
 
@@ -40,11 +41,12 @@ Ranked 2026-12-07 (base functionality over extras, user 2026-12-06):
 3. **Document symbols** (`textDocument/documentSymbol`): Structure view, breadcrumbs, File Structure
    popup (Ctrl+F12), all empty for `.tl` today. Records (nested), enums, interfaces, functions, methods,
    top-level locals; names and positions are in tl's type report / `symbols_by_file`.
-4. **Project index**: one cached list of workspace `.tl` files plus each file's declarations, kept current
-   by the `didChangeWatchedFiles` registration the server already has. Replaces the per-request `find`/`dir`
-   walk in `requires.tl`; feeds workspace symbols, the quick fix and the scan's "files mentioning the name".
-   Design first (what a declaration entry holds, cost of the first build on a big project).
-5. **Workspace symbols** (`workspace/symbol`): Go to Symbol / Search Everywhere for `.tl`, from the index.
+4. **Try the project index in the IDE** (`.scratch/project-index/`, branch `aa/project-index-3d949a`): move a
+   folder holding a module (Refactor | Move, and outside the IDE), then Alt+Enter on `unknown type X` offers
+   the new module name; Find Usages still reaches closed files. Unverified: that LSP4IJ forwards folder
+   events through the `**/*` create/delete watcher (read from its bytecode only), Windows.
+5. **Workspace symbols** (`workspace/symbol`): Go to Symbol / Search Everywhere for `.tl`, from the project
+   index's declarations (`Index:declarations`; top-level only so far: add nested types and record fields).
 6. **Missing-require quick fix, extended** (offered 2026-12-07): today only `unknown type X` gets it.
    Also `unknown variable: Player` (a global record used as a value, `Player.new()`), `global function` and
    global variables (the scan finds only `global record|enum|interface|type`), qualified `unknown type shop.Player`.
@@ -94,8 +96,10 @@ After those, roughly in order:
   inner lines also start there (or a long string's lines), it starts too late.
 
 - Highlight usages counts the first name of `a, b = 1, 2` as a read.
-- Rename of a non-local scans on confirm (0.9 to 1.8 s in this repo, dominated by `third_party/tl/tl.tl`);
-  the project index may help. Live rename: declined, stays the dialog.
+- Rename of a non-local scans on confirm (0.9 to 1.8 s in this repo, dominated by `third_party/tl/tl.tl`).
+  The project index took the walk and reads (about 45 ms) out of it; the check of `tl.tl` remains.
+- The project index finds declarations in top-level statements only: the quick fix no longer finds a global
+  declared inside a block (`do global record X ... end`), which its line scan did. Live rename: declined, stays the dialog.
 - macOS: a `tl` from `luarocks --local` (LUA_PATH only in shell rc files) is not seen when the IDE
   starts from the Dock; the server quietly uses the bundled tl. Workaround: the "tl.lua file" setting.
 - Unexplained: `TealServerConnectionProviderTest` passed on Windows before the LSP line-ending fix
@@ -121,6 +125,14 @@ After those, roughly in order:
   and server test failures carry the server's stderr.
 
 ## Done
+
+On branch `aa/project-index-3d949a` (not merged):
+
+- **Project index** (`index.tl`, ADR 0001 tenth amendment, `.scratch/project-index/`): workspace files with each
+  file's words and top-level declarations, built on first use (this repo: ~90 ms), kept current by document
+  edits and watched changes; a third watcher (`**/*`, create/delete) carries folder moves. The quick fix and the
+  Find Usages/rename scan use it instead of a walk and a read of every file per request. Server tests green on
+  Lua 5.5, 5.1, LuaJIT.
 
 In 0.10.0 too, committed after the bump (on `main`, unpushed):
 

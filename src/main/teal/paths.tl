@@ -19,6 +19,13 @@ function paths.native(p: string): string
    return p
 end
 
+-- What paths compare by: Windows names ignore case, a URI may spell the drive
+-- "d:" for "D:", and tl joins a dotted module's path with "/" ("C:\p\a/b.tl").
+function paths.key(p: string): string
+   p = paths.native(p)
+   return paths.WINDOWS and p:lower() or p
+end
+
 -- A directory without trailing separators: "/p/" -> "/p", "C:\p\" -> "C:\p".
 -- A filesystem root keeps its own ("/", "C:\"). LSP4IJ ends every directory
 -- URI with "/", and `dir .. SEP .. name` must not double it.

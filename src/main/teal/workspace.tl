@@ -12,6 +12,9 @@
 -- changes at once (a rename, a checkout) cost one rebuild: it reloads them
 -- all, the later notifications find nothing new.
 --
+-- The project index (index.tl) knows the workspace files and what each
+-- mentions and declares, with open documents' editor text.
+--
 -- Requests that search every file (Find Usages, rename) check the workspace
 -- files mentioning the name in a second env, the scan, so the globals of
 -- files the open documents don't require never leak into their diagnostics.
@@ -19,10 +22,10 @@
 -- changed.
 
 local tl = require("tl")
+local Index = require("index")
 local paths = require("paths")
 local uri = require("uri")
 local lsp = require("lsp")
-local requires = require("requires")
 local syntax = require("syntax")
 
 local type Token = tl.Token
@@ -65,6 +68,8 @@ local record Workspace
 
    record Options
       rebuild_every: integer
+      -- The client reports file changes (workspace/didChangeWatchedFiles).
+      watched: boolean
    end
 
    -- What tl found for a required module name: the file, and the text tl was
@@ -90,6 +95,7 @@ local record Workspace
    module_dirs: {string}
    rebuild_every: integer
    documents: {string:Document} -- by uri
+   index: Index
    edits_since_rebuild: integer
    env: tl.Env
    -- Tokens of files read from disk, as of this env; false if unreadable.
@@ -103,11 +109,22 @@ local record Workspace
 
    rebuild_env: function(self: Workspace)
    document_at: function(self: Workspace, path: string): Document
+   contains: function(self: Workspace, path: string): boolean
 end
 
 local Workspace_mt: metatable<Workspace> = { __index = Workspace }
 
-local SEP, join = paths.SEP, paths.join
+local SEP, join, file_key = paths.SEP, paths.join, paths.key
+
+-- Binary like tl's own reads, so a text compares equal to what tl loaded
+-- (a native Windows Lua drops the "\r" of "\r\n" in text mode).
+local function read(path: string): string
+   local f = io.open(path, "rb")
+   if not f then return nil end
+   local text = f:read("*a")
+   f:close()
+   return text
+end
 
 local function load_config(root: string): Workspace.Config
    local chunk = loadfile(join(root, "tlconfig.lua"))
@@ -152,16 +169,16 @@ function Workspace.new(root: string, opts?: Workspace.Options): Workspace
    self.rebuild_every = opts and opts.rebuild_every or 100
    self.documents = {}
    self:configure()
+   self.index = Index.new(self.root,
+      function(path: string): boolean return self:contains(path) end,
+      function(path: string): string
+         local doc = self:document_at(path)
+         if doc then return doc.text end
+         return read(path)
+      end,
+      opts and opts.watched)
    self:rebuild_env()
    return self
-end
-
--- Windows names ignore case, a URI may spell the drive "d:" for "D:", and tl
--- joins a dotted module's path with "/" ("C:\p\a/b.tl"), so paths compare by
--- this.
-local function file_key(path: string): string
-   path = paths.native(path)
-   return paths.WINDOWS and path:lower() or path
 end
 
 -- While `serve` runs: the workspace whose open documents answer module
@@ -281,16 +298,6 @@ local function check_in(env: tl.Env, doc: Workspace.Document): Workspace.Check
    return out
 end
 
--- Binary like tl's own reads, so a text compares equal to what tl loaded
--- (a native Windows Lua drops the "\r" of "\r\n" in text mode).
-local function read(path: string): string
-   local f = io.open(path, "rb")
-   if not f then return nil end
-   local text = f:read("*a")
-   f:close()
-   return text
-end
-
 function Workspace:check(doc: Workspace.Document): Workspace.Check
    local out = serve(self, self.modules, function(): Workspace.Check return check_in(self.env, doc) end)
    -- Only a tl that loads modules without tl.search_module leaves any: their
@@ -323,6 +330,7 @@ end
 function Workspace:disk_changed(changed: {string}): boolean
    self.disk_tokens = {}
    self.scanned = nil
+   self.index:changed(changed)
    local config = self.root and file_key(join(self.root, "tlconfig.lua"))
    for _, path in ipairs(changed) do
       if file_key(path) == config then
@@ -342,6 +350,7 @@ function Workspace:open(u: string, path: string, text: string, version: integer)
    local doc: Workspace.Document = { uri = u, path = path, text = text, version = version }
    self.documents[u] = doc
    self.scanned = nil
+   self.index:changed({ path })
    return doc
 end
 
@@ -352,6 +361,7 @@ function Workspace:change(u: string, text: string, version: integer): boolean
    if not doc then return false end
    doc.text, doc.version = text, version
    self.scanned = nil
+   self.index:changed({ doc.path })
    self.edits_since_rebuild = self.edits_since_rebuild + 1
    if self.edits_since_rebuild >= self.rebuild_every then
       self:rebuild_env()
@@ -361,8 +371,11 @@ function Workspace:change(u: string, text: string, version: integer): boolean
 end
 
 function Workspace:close(u: string)
+   local doc = self.documents[u]
+   if not doc then return end
    self.documents[u] = nil
    self.scanned = nil
+   self.index:changed({ doc.path })
 end
 
 local function exists(path: string): boolean
@@ -438,18 +451,9 @@ function Workspace:contains(path: string): boolean
    return not skip or path:sub(1, #skip) ~= skip
 end
 
--- Every workspace file, as found on disk.
-function Workspace:files(): {string}
-   if not self.root then return {} end
-   local out: {string} = {}
-   for _, path in ipairs(requires.tl_files(self.root)) do
-      if self:contains(path) then out[#out + 1] = path end
-   end
-   return out
-end
-
--- The scan for identifier `word`: the workspace files whose text has it as a
--- whole word, open documents with their editor text, the rest as on disk. A
+-- The scan for identifier `word`: the open documents whose text has it as a
+-- whole word, with that text, and the workspace files the index says mention
+-- it, as on disk. A
 -- file without the word holds no occurrence, and what the others require
 -- still loads through tl.path; only code that leans on globals of files it
 -- never requires resolves differently. A file tl can't check still
@@ -458,18 +462,14 @@ function Workspace:scan(word: string): Workspace.Scan
    if self.scanned and self.scanned_word == word then return self.scanned end
    local pattern = "%f[%w_]" .. word .. "%f[^%w_]"
    local docs: {Workspace.Document} = {}
-   local open: {string:boolean} = {}
    for _, d in pairs(self.documents) do
-      open[d.path] = true
       if d.text:find(pattern) then
          docs[#docs + 1] = { uri = d.uri, path = d.path, text = d.text, version = d.version }
       end
    end
-   for _, path in ipairs(self:files()) do
-      local text = not open[path] and read(path)
-      if text and text:find(pattern) then
-         docs[#docs + 1] = { uri = uri.from_path(path), path = path, text = text }
-      end
+   for _, path in ipairs(self.index:mentioning(word)) do
+      local text = not self:document_at(path) and read(path)
+      if text then docs[#docs + 1] = { uri = uri.from_path(path), path = path, text = text } end
    end
    table.sort(docs, function(a: Workspace.Document, b: Workspace.Document): boolean return a.path < b.path end)
 

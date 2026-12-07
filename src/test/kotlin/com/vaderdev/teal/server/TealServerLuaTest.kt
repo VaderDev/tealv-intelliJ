@@ -24,6 +24,9 @@ class TealServerLuaTest {
     fun `requires module`() = runLuaTest("requires_test.lua")
 
     @Test
+    fun `project index`() = runLuaTest("index_test.lua")
+
+    @Test
     fun `paths and uris are native on Windows`() = runLuaTest("paths_test.lua")
 
     @Test

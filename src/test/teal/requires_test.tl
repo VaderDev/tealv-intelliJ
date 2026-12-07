@@ -31,28 +31,10 @@ local function write(path: string, text: string): string
    return full
 end
 
-local function modules(paths: {string}): string
-   local out: {string} = {}
-   for k, p in ipairs(paths) do out[k] = requires.module_name({ root }, p) end
-   return table.concat(out, ",")
-end
-
 -- unknown_type_name
 eq("extracts the type name", "Player", requires.unknown_type_name("unknown type Player"))
 eq("ignores unknown variables", nil, requires.unknown_type_name("unknown variable Player"))
 eq("ignores qualified names", nil, requires.unknown_type_name("unknown type a.B"))
-
--- find_global_declarations
-write("src/entities/player.tl", "global record Player\n  name: string\nend\n")
-write("src/entities/kinds.tl", "global enum Player\n  \"a\"\nend\n")
-write("src/local_player.tl", "local record Player\nend\nreturn Player\n")
-write(".scratch/player.tl", "global record Player\nend\n")
-write("src/commented.tl", "-- global record Player\n")
-write("src/stats.tl", "global record PlayerStats\nend\n")
-local current = write("src/engine/run.tl", "global record Player\nend\n")
-eq("finds globals of any kind, skipping locals, hidden dirs, comments, longer names and the current file",
-      "src.entities.kinds,src.entities.player",
-      modules(requires.find_global_declarations(root, "Player", current)))
 
 -- module_name
 eq("drops the whole .d.tl suffix", "types.love", requires.module_name({ root }, write("types/love.d.tl", "")))

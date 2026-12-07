@@ -18,6 +18,8 @@ local record syntax
       is {Node}
       kind: string
       typename: string
+      -- An identifier's text.
+      tk: string
       y: integer
       x: integer
       yend: integer
@@ -30,6 +32,13 @@ local record syntax
       -- `function a:m()`; the `name` node is `m`.
       is_method: boolean
       name: Node
+      -- `a.b` of `function a.b.c()`: a `type_identifier`, or a "." `op`
+      -- node with `e1` and `e2`.
+      fn_owner: Node
+      e1: Node
+      e2: Node
+      -- A `local`/`global` declaration's names.
+      vars: Node
       -- A map type's value type: `V` in `{K:V}`.
       values: Node
       -- A table constructor item's key; "short" for `x = v`, whose key is a

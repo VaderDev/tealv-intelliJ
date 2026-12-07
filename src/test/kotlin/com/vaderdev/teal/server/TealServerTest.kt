@@ -256,14 +256,15 @@ class TealServerTest {
     }
 
     @Test
-    fun `the server asks to watch tl files and tlconfig lua`() {
+    fun `the server asks to watch tl files, tlconfig lua, and anything created or deleted`() {
         start()
         val request = next { it.get("method")?.asString == "client/registerCapability" }
         val registration = request.getAsJsonObject("params").getAsJsonArray("registrations").single().asJsonObject
         assertEquals("workspace/didChangeWatchedFiles", registration.get("method").asString)
-        val globs = registration.getAsJsonObject("registerOptions").getAsJsonArray("watchers")
-            .map { it.asJsonObject.get("globPattern").asString }
-        assertEquals(listOf("**/*.tl", "**/tlconfig.lua"), globs)
+        val watchers = registration.getAsJsonObject("registerOptions").getAsJsonArray("watchers")
+            .map { it.asJsonObject.get("globPattern").asString to it.asJsonObject.get("kind")?.asInt }
+        // Kind 5: created (1) or deleted (4), which covers folders moved with their files.
+        assertEquals(listOf("**/*.tl" to null, "**/tlconfig.lua" to null, "**/*" to 5), watchers)
     }
 
     @Test
@@ -974,8 +975,7 @@ class TealServerTest {
 
         change(uri, "\nrequire(\"shapes\")\nlocal sq: Shape = { sides = 4 }\nprint(sq.sides)\n", version = 2)
         diagnosticsFor(uri)
-        File(projectRoot, "third.tl").writeText("require(\"shapes\")\nlocal t: Shape = nil\nreturn t\n")
-        notify("textDocument/didSave", mapOf("textDocument" to mapOf("uri" to uri)))
+        watchedChange(writeFile("third.tl", "require(\"shapes\")\nlocal t: Shape = nil\nreturn t\n"), type = 1)
 
         assertEquals(
             listOf(Triple("main.tl", 2, 10), Triple("other.tl", 1, 23), Triple("shapes.tl", 0, 14), Triple("third.tl", 1, 9)),
@@ -1271,6 +1271,51 @@ class TealServerTest {
         val (uri, diagnostics) = openWorkspaceDocument("src/engine/run.tl", USES_PLAYER)
 
         assertEquals(0, codeActions(uri, unknownTypeDiagnostic(diagnostics)).size)
+    }
+
+    @Test
+    fun `offers a module created after the first ask once the watcher reports it`() {
+        start()
+        writeFile("src/engine/types.tl", "")
+        val (uri, diagnostics) = openWorkspaceDocument("src/engine/run.tl", USES_PLAYER)
+        val diagnostic = unknownTypeDiagnostic(diagnostics)
+        assertEquals(0, codeActions(uri, diagnostic).size)
+
+        watchedChange(writeFile("src/entities/player.tl", PLAYER_RECORD), type = 1)
+        assertEquals(listOf("Add require(\"src.entities.player\")"), codeActions(uri, diagnostic).map { it.get("title").asString })
+    }
+
+    @Test
+    fun `follows a folder moved on disk, reported as the folder alone`() {
+        start()
+        writeFile("src/engine/types.tl", "")
+        writeFile("src/entities/player.tl", PLAYER_RECORD)
+        val (uri, diagnostics) = openWorkspaceDocument("src/engine/run.tl", USES_PLAYER)
+        val diagnostic = unknownTypeDiagnostic(diagnostics)
+        assertEquals(listOf("Add require(\"src.entities.player\")"), codeActions(uri, diagnostic).map { it.get("title").asString })
+
+        val old = File(projectRoot, "src/entities")
+        val moved = File(projectRoot, "src/actors")
+        assertTrue(old.renameTo(moved))
+        // As LSP4IJ reports a folder move: the folder's paths only, which no "*.tl" glob matches.
+        watchedChange(old, type = 3)
+        watchedChange(moved, type = 1)
+        assertEquals(listOf("Add require(\"src.actors.player\")"), codeActions(uri, diagnostic).map { it.get("title").asString })
+    }
+
+    @Test
+    fun `offers a module whose global is declared in its unsaved editor text`() {
+        start()
+        writeFile("src/engine/types.tl", "")
+        writeFile("src/entities/player.tl", "")
+        val (uri, diagnostics) = openWorkspaceDocument("src/engine/run.tl", USES_PLAYER)
+        val player = open("src/entities/player.tl", "")
+        change(player, PLAYER_RECORD, version = 2)
+
+        assertEquals(
+            listOf("Add require(\"src.entities.player\")"),
+            codeActions(uri, unknownTypeDiagnostic(diagnostics)).map { it.get("title").asString },
+        )
     }
 
     @Test
@@ -1814,7 +1859,7 @@ class TealServerTest {
         return applyEdits(text, response.getAsJsonArray("result"))
     }
 
-    /** A workspace/didChangeWatchedFiles for [file]; [type] is LSP's FileChangeType, 1 created, 2 changed. */
+    /** A workspace/didChangeWatchedFiles for [file]; [type] is LSP's FileChangeType, 1 created, 2 changed, 3 deleted. */
     private fun watchedChange(file: File, type: Int = 2) {
         notify("workspace/didChangeWatchedFiles", mapOf(
             "changes" to listOf(mapOf("uri" to fileUri(file), "type" to type)),

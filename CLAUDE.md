@@ -11,6 +11,7 @@ to Lua. Vocabulary in `CONTEXT.md`, decisions in `docs/adr/` (read both before d
   `diagnostics.tl`, `requires.tl` (missing-require quick fix, require targets), `format.tl`
   (Reformat Code, indentation while typing), `breakpoints.tl` (`teal/breakpointLines` for the debugger) answer; `docs.tl`
   reads doc comments; `workspace.tl` owns `tlconfig.lua`, open documents and the `tl` env;
+  `index.tl` is the project index (workspace files, their words and top-level declarations);
   `lookup.tl` queries tokens and the type report, `syntax.tl` mirrors tl's parse tree; `lsp.tl`
   holds the LSP records (declare only what the server reads or writes). Plumbing: `rpc.tl`,
   `json.tl`, `uri.tl`, `paths.tl` (native paths), `tl_select.tl` (which `tl` to load).
