@@ -44,7 +44,9 @@ Reformat Code (whole file or selection) fixes indentation and a few spacing rule
 - **Left as written** (decided while implementing): the gap next to a comment (trailing-comment alignment), long
   strings and block comments, unary operators, `f<T>` and `<const>`. Column-aligned `=`
   collapses (`NIL       = 1` -> `NIL = 1`).
-- **Wrapped lines**: a line continues an expression when, directly in a block, it doesn't start a statement;
+- **Wrapped lines**: a line continues an expression when, directly in a block, it doesn't start a statement and
+  the tokens agree (the line above ends in an operator, `.`, `:` or `,`, or the line can't start one: `..`, `:m()`,
+  a string; so `add[` that tl's recovery drops while typing still starts its statement, 2026-12-07);
   inside brackets, when the token before it isn't the bracket or a `,`/`;`. Type bodies never continue. A
   `then`/`do` on a wrapped line opens its body one level below the statement (`if a\n      and b then` ->
   body at +1 from `if`, the wrapped line at +2). Alignment to a column (`and` under `lex_decimals`) becomes two

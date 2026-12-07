@@ -539,6 +539,9 @@ class TealServerTest {
         assertEquals("cart:add(\n      )", typed("cart:add(\n|)", "\n"))
         assertEquals("local function f()\n   cart:add(\n         )", typed("local function f()\n   cart:add(\n|)", "\n"))
         assertEquals("local x = cart[\n      ]", typed("local x = cart[\n|]", "\n"))
+        // A statement tl's recovery drops whole: its first line still starts it, it continues nothing.
+        assertEquals("x = 1\nadd[\n      ]", typed("x = 1\nadd[\n|]", "\n"))
+        assertEquals("local function f()\n   add[\n         ]", typed("local function f()\n   add[\n|]", "\n"))
         assertEquals("local t = { a = 1,\n      }", typed("local t = { a = 1,\n|}", "\n"))
         // Only brackets: a carried `end` still takes its block's level.
         assertEquals("if a then\nend", typed("if a then\n   |end", "\n"))

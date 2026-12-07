@@ -262,26 +262,41 @@ local function continues_in(top: Open, before: tl.Token): boolean
    return not (before.kind == "," or before.kind == ";" or BRACKETS[before.kind as string] ~= nil)
 end
 
+local OPERATOR_KEYWORDS: {string:boolean} = { ["and"] = true, ["or"] = true, ["not"] = true }
+
+-- No expression ends with `tk`: "a ..", "if a and", "local a,".
+local function ends_nothing(tk: tl.Token): boolean
+   local kind = tk.kind as string
+   return kind == "op" or kind == "." or kind == ":" or kind == "," or is_keyword(tk, OPERATOR_KEYWORDS)
+end
+
+-- No statement starts with `tk`: "      .. b", "      :m()", "      { 1 }".
+local function starts_nothing(tk: tl.Token): boolean
+   local kind = tk.kind as string
+   return ends_nothing(tk) or kind == "string" or kind == "number" or kind == "integer" or kind == "{" or kind == "["
+end
+
 -- A line continuing an expression begun on an earlier line:
 -- "local s = a\n      .. b" in a block, "{\n   x = a\n         .. b }" in
 -- brackets. A line opening with `then` or `do` belongs to its `if`, `while`
--- or `for`.
+-- or `for`. In a block the tree decides, and the tokens around the break
+-- must agree: a tree recovered past an error lacks the broken statement
+-- ("add[" while typing), whose first line would otherwise continue.
 local function continues(tokens: {tl.Token}, i: integer, shape: Shape, top: Open): boolean
    local tk = tokens[i]
    if tk.kind == "hashbang" or heads_statement(tk) then return false end
-   if not top or top.code then return not shape.statement_start[i] end
+   if not top or top.code then
+      return not shape.statement_start[i] and i > 1 and (ends_nothing(tokens[i - 1]) or starts_nothing(tk))
+   end
    return continues_in(top, tokens[i - 1])
 end
-
-local OPERATOR_KEYWORDS: {string:boolean} = { ["and"] = true, ["or"] = true, ["not"] = true }
 
 -- A line with no token yet continues after `last` when nothing could end
 -- there in a block: "local s = a ..", "if a and", "local a,". No statement
 -- start to go by, unlike `continues`.
 local function continues_after(last: tl.Token, top: Open): boolean
    if top and not top.code then return continues_in(top, last) end
-   local kind = last.kind as string
-   return kind == "op" or kind == "." or kind == ":" or kind == "," or is_keyword(last, OPERATOR_KEYWORDS)
+   return ends_nothing(last)
 end
 
 -- Two, so a wrapped condition stands apart from the body below it:
