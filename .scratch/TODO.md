@@ -2,8 +2,8 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-07 (on-type speedups committed: memoized first tokens, cached piece start; `main`
-unpushed, 0.10.0 not uploaded yet; 0.9.1 was never uploaded).
+Last updated: 2026-12-07 (stale globals fixed, found while trying on-type indentation; `main` unpushed, 0.10.0
+not uploaded yet; 0.9.1 was never uploaded).
 
 ## Next step
 
@@ -117,6 +117,12 @@ After those, roughly in order:
 ## Done
 
 In 0.10.0 too, committed after the bump (on `main`, unpushed):
+
+- **No stale globals**: a check drops the file's globals from its last check first (`forget_globals`: those whose
+  type the file wrote). Before, they stayed until a rebuild: `function do` typed above an `end` (a `.lua` file)
+  left a global named `end` that the completion popup offered, so Enter after a typed `end` accepted it instead
+  of breaking the line; `global x: integer` edited to `string` reported a redeclaration; a renamed global stayed
+  defined. Worse since saves rebuild only for changed modules.
 
 - **On-type speedups**: `syntax.first_tokens` walks each subtree once (was once per enclosing statement;
   Reformat Code on tl.tl 481 -> 387 ms, breakpoints use it too); Enter lexes from the last piece start, not the

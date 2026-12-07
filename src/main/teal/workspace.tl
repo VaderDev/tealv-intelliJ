@@ -239,6 +239,21 @@ function Workspace:rebuild_env()
    self.scanned = nil
 end
 
+-- A check adds the file's globals to the env and nothing takes them out: kept,
+-- `global x: integer` edited to `string` reads as a redeclaration, and a
+-- renamed global stays defined (and completed) under its old name. A global
+-- is the file's when its type was written there; one another file declares
+-- with such a type (`global y = require("m").y`) goes too, until a settle.
+local function forget_globals(env: tl.Env, path: string)
+   local report = env.reporter and env.reporter:get_report()
+   for name, var in pairs(env.globals) do
+      if var.t and var.t.f == path then
+         env.globals[name] = nil
+         if report then report.globals[name] = nil end
+      end
+   end
+end
+
 -- Lexes, parses and type-checks one document's current text against the
 -- shared env, and keeps the outcome as `doc.check` for request handlers.
 --
@@ -256,6 +271,7 @@ local function check_in(env: tl.Env, doc: Workspace.Document): Workspace.Check
    out.parse_errors = parse_errors
    if not ast then return out end
    local opts: tl.CheckOptions = { feat_lax = syntax.is_lua(doc.path) and "on" or "off", feat_arity = "on" }
+   forget_globals(env, doc.path)
    local ok, result = pcall(tl.check, ast as tl.Node, doc.path, opts, env)
    if ok then
       out.result = result as tl.Result

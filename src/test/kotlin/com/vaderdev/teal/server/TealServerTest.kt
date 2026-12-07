@@ -151,6 +151,20 @@ class TealServerTest {
     }
 
     @Test
+    fun `an edit leaves none of the file's earlier globals behind`() {
+        start()
+        val uri = open("main.tl", "global x: integer = 1\nglobal function foo() end\n")
+        assertEquals(0, diagnosticsFor(uri).size())
+
+        change(uri, "global x: string = \"a\"\nglobal function bar() end\nfoo()\n", version = 2)
+        val messages = diagnosticsFor(uri).map { it.asJsonObject.get("message").asString }
+        assertEquals(listOf("unknown variable: foo"), messages, "no redeclared x, no foo")
+        val labels = at("textDocument/completion", uri, line = 2, character = 0).asJsonArray
+            .map { it.asJsonObject.get("label").asString }
+        assertTrue("bar" in labels && "foo" !in labels, "got: $labels")
+    }
+
+    @Test
     fun `a syntax error is published as a parse error`() {
         start()
         val uri = open("main.tl", "local x = \n")
