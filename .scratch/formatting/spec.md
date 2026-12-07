@@ -33,6 +33,8 @@ Reformat Code (whole file or selection) fixes indentation and a few spacing rule
   - No space before a call's `(` or `{` (`f (x)` -> `f(x)`, `foo {1}` -> `foo{1}`) or a parameter list's `(`
     (`function (x)`, `function f (x)`, `function (integer)` in a type) (user, 2026-12-06). Not before a string
     argument (`require "x"`), nor a `(` that's no call (`if (a)`).
+  - Indexing: none before `[` or inside `[ ]` (`foo [ 2 ]` -> `foo[2]`); a table key loses the inner ones only
+    (`{ [ "a" ] = 1 }` -> `{ ["a"] = 1 }`) (user, 2026-12-07). `[ [[s]]` keeps its space: `[[[` opens a long string.
   - One space on both sides of a control structure's keywords: `if then elseif else while for in do repeat until`
     (`for k in(t)do` -> `for k in (t) do`, `if(a)` -> `if (a)`); one after `local` and `return`
     (`return(x)` -> `return (x)`) (user, 2026-12-06). `as` and `is` are binary operators already. Not `end` or
@@ -40,7 +42,7 @@ Reformat Code (whole file or selection) fixes indentation and a few spacing rule
   - "One space" is exact: wherever a rule asks for one, excess spaces collapse (user, 2026-12-06).
 - **Never moves code between lines**: no joining, no wrapping, line count unchanged.
 - **Left as written** (decided while implementing): the gap next to a comment (trailing-comment alignment), long
-  strings and block comments, unary operators, `f<T>` and `<const>`, spacing inside `[ ]`. Column-aligned `=`
+  strings and block comments, unary operators, `f<T>` and `<const>`. Column-aligned `=`
   collapses (`NIL       = 1` -> `NIL = 1`).
 - **Wrapped lines**: a line continues an expression when, directly in a block, it doesn't start a statement;
   inside brackets, when the token before it isn't the bracket or a `,`/`;`. Type bodies never continue. A

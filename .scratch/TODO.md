@@ -2,12 +2,14 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-07 (project renamed "Teal V - IntelliJ"; stale globals fixed, found while trying
-on-type indentation; `main` unpushed, 0.10.0 not uploaded yet; 0.9.1 was never uploaded).
+Last updated: 2026-12-07 (user tried on-type indentation: works; Enter between brackets now opens an empty line,
+Reformat Code drops spaces in `[ ]`; `main` unpushed, 0.10.0 not uploaded yet; 0.9.1 was never uploaded).
 
 ## Next step
 
-**Try indentation while typing in the IDE** (user), then **release 0.10.0**, which includes it (user, 2026-12-07:
+**Try Enter between brackets in the IDE** (user; the rest of on-type indentation checked out, 2026-12-07):
+`local x = {|}`, `foo(|)`, `t[|]` + Enter -> caret on an indented empty line, closer below at the opener's level;
+nothing splits inside a comment or string (`-- {|}`). Also Reformat Code on `foo [ 2 ]`. Then **release 0.10.0**, which includes it (user, 2026-12-07:
 folded in; changeNotes, README and `plugin.xml` say so).
 
 What to try (`.scratch/formatting/spec.md`, "Indentation while typing"):
@@ -70,7 +72,7 @@ After those, roughly in order:
   runs, none at a block's start or end, final newline: LSP `insertFinalNewline`/`trimFinalNewlines`, if LSP4IJ
   sends them, unchecked); a Teal Code Style page (or `.editorconfig`/`tlconfig.lua` keys) for margin,
   continuation levels, brace padding, keyword spacing; comments (`--x` -> `-- x`, aligned trailing comments),
-  spacing in `[ ]`, `not(x)`. Also floated: sorting requires, quote style.
+  `not(x)`. Also floated: sorting requires, quote style.
 - **Lua without a Lua plugin?** Open question, options A/B/C in `.scratch/debugging/map.md`. Leaning: keep
   EmmyLua2 for `.lua` editing for now.
 
@@ -103,6 +105,10 @@ After those, roughly in order:
 
 ## Working notes
 
+- `.build-linux/gradle-home/gradle.properties` still points at `/home/agent/project/teal-intellij-v/.build-linux/`
+  (the folder before the rename), so container builds and test results land there. Works; fix the paths when a cold
+  cache rebuild is acceptable.
+
 - Linux builds in this container go to `.build-linux/` only:
   `GRADLE_USER_HOME=$PWD/.build-linux/gradle-home ./gradlew test buildPlugin`.
   Never write into the Windows build dirs (`build/`, `.gradle/`, `.intellijPlatform/`, `.kotlin/`).
@@ -117,6 +123,11 @@ After those, roughly in order:
 ## Done
 
 In 0.10.0 too, committed after the bump (on `main`, unpushed):
+
+- **Enter between brackets** (`TealEnterBetweenBracketsHandler`): `{|}` + Enter splits into three lines. The plugin
+  moves the closer down before the Enter (LSP4IJ puts the caret past any edit starting at it, so the server can't);
+  the server re-indents a closer line below a blank new line. Server tests only; not tried in the IDE.
+- **No spaces in index brackets**: `foo [ 2 ]` -> `foo[2]`; table keys keep their outer spaces.
 
 - **No stale globals**: a check drops the file's globals from its last check first (`forget_globals`: those whose
   type the file wrote). Before, they stayed until a rebuild: `function do` typed above an `end` (a `.lua` file)

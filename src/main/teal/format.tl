@@ -8,10 +8,11 @@
 --   "{a=1}", "{ }"     -> "{ a = 1 }", "{}" (tables)
 --   "{ number }"       -> "{number}"        (table types)
 --   "f (x)", "f { 1 }" -> "f(x)", "f{1}"    (a call's braces stand in for parentheses)
+--   "t [ k ]"          -> "t[k]"            (indexing; a table key "{ [k] = v }" keeps its outer spaces)
 -- Where a rule asks for one space, excess spaces collapse to one.
 -- Trailing whitespace goes. Everything else stays as written: line breaks,
 -- the gap before or after a comment (alignment of trailing comments), long
--- strings and block comments, unary operators, `f<T>`, `<const>`, `[ ]`.
+-- strings and block comments, unary operators, `f<T>`, `<const>`.
 
 local tl = require("tl")
 local lsp = require("lsp")
@@ -76,8 +77,9 @@ local record Shape
    -- `:` of a method or a map type; a type annotation's is absent.
    tight_colons: {integer:boolean}
    braces: {integer:Brace}
-   -- `(` or `{` taking a call's arguments, `(` of a parameter list.
-   argument_opens: {integer:boolean}
+   -- Brackets with no space before them: `(` or `{` taking a call's
+   -- arguments, `(` of a parameter list, `[` of an index.
+   tight_opens: {integer:boolean}
    -- Index of the opening bracket, by its closing one's.
    openers: {integer:integer}
 end
@@ -91,7 +93,7 @@ local function shape_of(tokens: {tl.Token}, ast: syntax.Node): Shape
    local at = syntax.index(tokens)
    local first_token = syntax.first_tokens(tokens, at)
    local shape: Shape = {
-      binary = {}, opens = {}, statement_start = {}, tight_colons = {}, braces = {}, argument_opens = {}, openers = {},
+      binary = {}, opens = {}, statement_start = {}, tight_colons = {}, braces = {}, tight_opens = {}, openers = {},
    }
    local function token_at(y: integer, x: integer): integer
       return at[y] and at[y][x]
@@ -110,7 +112,7 @@ local function shape_of(tokens: {tl.Token}, ast: syntax.Node): Shape
                repeat params = params + 1 until tokens[params].tk == ">" or tokens[params].kind == "$EOF$"
                params = params + 1
             end
-            if tokens[params].kind == "(" then shape.argument_opens[params] = true end
+            if tokens[params].kind == "(" then shape.tight_opens[params] = true end
          end
       elseif typename == "array" or typename == "tupletable" or typename == "map" then
          -- The bare `table` type is a map too, on its name.
@@ -135,8 +137,10 @@ local function shape_of(tokens: {tl.Token}, ast: syntax.Node): Shape
             -- A node of tl's own, in no text.
          elseif op.op == "@funcall" then
             local kind_at = tokens[i].kind
-            if kind_at == "(" or kind_at == "{" then shape.argument_opens[i] = true end
+            if kind_at == "(" or kind_at == "{" then shape.tight_opens[i] = true end
             if kind_at == "{" then shape.braces[i] = "call" end
+         elseif op.op == "@index" then
+            shape.tight_opens[i] = true
          elseif op.op == ":" then
             shape.tight_colons[i] = true
          elseif op.op ~= "." and op.op:sub(1, 1) ~= "@" then
@@ -149,7 +153,7 @@ local function shape_of(tokens: {tl.Token}, ast: syntax.Node): Shape
          if i then shape.braces[i] = shape.braces[i] or "table" end
       elseif kind == "argument_list" then
          local i = token_at(node.y, node.x)
-         if i and tokens[i].kind == "(" then shape.argument_opens[i] = true end
+         if i and tokens[i].kind == "(" then shape.tight_opens[i] = true end
       elseif kind == "record_function" and node.is_method and node.name then
          local i = token_at(node.name.y, node.name.x)
          if i and i > 1 and tokens[i - 1].tk == ":" then shape.tight_colons[i - 1] = true end
@@ -347,7 +351,7 @@ local function gap(tokens: {tl.Token}, i: integer, j: integer, shape: Shape): st
    local a, b = tokens[i], tokens[j]
    if is_keyword(a, SPACED_KEYWORDS) or is_keyword(b, SPACED_KEYWORDS) then return " " end
    if is_keyword(a, LEADING_KEYWORDS) then return " " end
-   if shape.argument_opens[j] then return "" end
+   if shape.tight_opens[j] then return "" end
    if a.kind == "{" and b.kind == "}" then return "" end
    if a.kind == "{" then return BRACE_PADDING[shape.braces[i]] end
    if b.kind == "}" then return BRACE_PADDING[shape.braces[shape.openers[j]]] end
@@ -357,6 +361,9 @@ local function gap(tokens: {tl.Token}, i: integer, j: integer, shape: Shape): st
    if b.kind == "," then return "" end
    if a.kind == "," then return " " end
    if a.kind == "(" or b.kind == ")" then return "" end
+   -- "[ [[s]] ]" stays: "[[[s]]" would open a long string.
+   if a.kind == "[" then return b.tk:sub(1, 1) ~= "[" and "" or nil end
+   if b.kind == "]" then return "" end
    if shape.binary[i] or shape.binary[j] or (a.kind == "op" and a.tk == "=") or (b.kind == "op" and b.tk == "=") then
       return " "
    end

@@ -43,6 +43,14 @@ formats("commas and parentheses",
       "f( a ,b,c )\nlocal t = { 1,2 }\n",
       "f(a, b, c)\nlocal t = { 1, 2 }\n")
 
+formats("indexing takes no spaces; a table key keeps its outer ones",
+      "local x = foo [ 2 ]\nt[ k ][ 1 ] = f() [ i + 1 ]\nlocal u = { [ \"a\" ] = 1, [k]=2; [ 3 ] = 3 }\n",
+      "local x = foo[2]\nt[k][1] = f()[i + 1]\nlocal u = { [\"a\"] = 1, [k] = 2; [3] = 3 }\n")
+
+formats("a long string as an index keeps the space that keeps it one",
+      "local x = t[ [[s]] ]\nlocal y = t[ [=[s]=]]\n",
+      "local x = t[ [[s]]]\nlocal y = t[ [=[s]=]]\n")
+
 formats("member access and calls stay tight",
       "a.b:c(d)\nlocal s = (\"x\"):rep(2)\n",
       "a.b:c(d)\nlocal s = (\"x\"):rep(2)\n")
