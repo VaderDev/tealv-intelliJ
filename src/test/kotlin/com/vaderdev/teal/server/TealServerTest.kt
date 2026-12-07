@@ -254,6 +254,45 @@ class TealServerTest {
     }
 
     @Test
+    fun `edits to an open module reach the files requiring it on teal settle`() {
+        // The rename of ticket 06 with cart.tl open: both edits arrive as didChange, nothing is saved.
+        start()
+        val cartText = "local record Cart\n   total: integer\nend\nfunction Cart:add(price: integer)\n   self.total = self.total + price\nend\nreturn Cart\n"
+        val main = "local Cart = require(\"shop.cart\")\nlocal cart: Cart = { total = 0 }\ncart:add(45)\n"
+        writeFile("shop/cart.tl", cartText)
+        val (mainUri, first) = openWorkspaceDocument("main.tl", main)
+        assertEquals(emptyList<JsonObject>(), first)
+        val cartUri = open("shop/cart.tl", cartText)
+        diagnosticsFor(cartUri)
+
+        val renamedCart = cartText.replace("Cart:add", "Cart:put")
+        change(cartUri, renamedCart, version = 2)
+        diagnosticsFor(cartUri)
+        change(mainUri, main.replace("cart:add", "cart:put"), version = 2)
+        assertEquals(1, diagnosticsFor(mainUri).size(), "an open module's edits wait for the settle")
+
+        notify("teal/settle", null)
+        assertEquals(0, diagnosticsOf(mainUri).size())
+        next { it.get("method")?.asString == "workspace/semanticTokens/refresh" }
+
+        // Its save now changes nothing the env loaded.
+        File(projectRoot, "shop/cart.tl").writeText(renamedCart)
+        notify("textDocument/didSave", mapOf("textDocument" to mapOf("uri" to cartUri)))
+        assertEquals(emptyList<String>(), methodsSentBeforeAnswer())
+    }
+
+    @Test
+    fun `teal settle with nothing changed re-checks nothing`() {
+        start()
+        writeDependency(returning = "integer")
+        val uri = open("main.tl", MAIN_USING_DEP)
+        diagnosticsFor(uri)
+
+        notify("teal/settle", null)
+        assertEquals(emptyList<String>(), methodsSentBeforeAnswer())
+    }
+
+    @Test
     fun `a closed module written by a rename re-checks its callers without a save`() {
         // .scratch/navigation/issues/06: the IDE applies a rename to the open caller as an unsaved edit
         // and writes the closed module to disk, which reaches the server only as a watched change.
@@ -1612,6 +1651,24 @@ class TealServerTest {
         notify("workspace/didChangeWatchedFiles", mapOf(
             "changes" to listOf(mapOf("uri" to fileUri(file), "type" to type)),
         ))
+    }
+
+    /** The next diagnostics published for [uri], skipping other documents' (a re-check of all comes in any order). */
+    private fun diagnosticsOf(uri: String): JsonArray =
+        next { it.get("method")?.asString == "textDocument/publishDiagnostics" && it.getAsJsonObject("params").get("uri").asString == uri }
+            .getAsJsonObject("params").getAsJsonArray("diagnostics")
+
+    /** The methods of what the server sends ahead of answering a request sent now: what it did with earlier messages. */
+    private fun methodsSentBeforeAnswer(): List<String> {
+        val id = nextId.getAndIncrement()
+        send(mapOf("jsonrpc" to "2.0", "id" to id, "method" to "teal/noSuchRequest", "params" to null))
+        val sent = mutableListOf<String>()
+        next { message ->
+            val answer = message.has("id") && message.get("id").asInt == id && !message.has("method")
+            if (!answer) sent += message.get("method")?.asString ?: "response"
+            answer
+        }
+        return sent
     }
 
     private fun diagnosticsFor(uri: String): JsonArray {

@@ -283,6 +283,13 @@ notifications["textDocument/didSave"] = function(params: any): any
    if workspace:disk_changed({ uri.to_path(u) }) then publish_all() end
 end
 
+-- The plugin's nudge once typing pauses, and every few seconds while it
+-- doesn't: edits to an open module reach the files requiring it here. The
+-- server has no clock of its own; it blocks on reading stdin.
+notifications["teal/settle"] = function(): any
+   if workspace:settle() then publish_all() end
+end
+
 notifications["workspace/didChangeWatchedFiles"] = function(params: any): any
    local changed: {string} = {}
    for _, change in ipairs((params as lsp.DidChangeWatchedFilesParams).changes or {}) do

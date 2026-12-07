@@ -3,13 +3,14 @@
 --
 -- Env policy (ADR 0001, third amendment): the env is reused across checks
 -- because building one costs tens of milliseconds. Every check leaves types
--- behind in it, and it caches every required module as it was on disk. So it
--- is rebuilt when files change on disk (a save, a watched change) and a
--- require it answered would now load something else, when tlconfig.lua
--- changes, and after `rebuild_every` edits (a memory bound for long unsaved
--- sessions). A rebuild re-checks every open document. Several files written
--- at once (a rename, a checkout) cost one rebuild: it reloads them all, the
--- later notifications find nothing new.
+-- behind in it, and it caches every required module as it was loaded: an open
+-- document's editor text, else the file. So it is rebuilt when it settles and
+-- a require it answered would now load something else (on a save, a watched
+-- file change, or the client's teal/settle once typing pauses), when
+-- tlconfig.lua changes, and after `rebuild_every` edits (a memory bound for
+-- long unsaved sessions). A rebuild re-checks every open document. Several
+-- changes at once (a rename, a checkout) cost one rebuild: it reloads them
+-- all, the later notifications find nothing new.
 --
 -- Requests that search every file (Find Usages, rename) check the workspace
 -- files mentioning the name in a second env, the scan, so the globals of
@@ -65,8 +66,9 @@ local record Workspace
       rebuild_every: integer
    end
 
-   -- What tl found for a required module name: the file and its text as tl
-   -- read it. Both nil when nothing was found.
+   -- What tl found for a required module name: the file, and the text tl was
+   -- handed (an open document's, else the file's). Both nil when nothing was
+   -- found.
    record Module
       path: string
       text: string
@@ -99,6 +101,7 @@ local record Workspace
    scanned_word: string -- the name `scanned` was narrowed to
 
    rebuild_env: function(self: Workspace)
+   document_at: function(self: Workspace, path: string): Document
 end
 
 local Workspace_mt: metatable<Workspace> = { __index = Workspace }
@@ -152,16 +155,27 @@ function Workspace.new(root: string, opts?: Workspace.Options): Workspace
    return self
 end
 
--- Module lookups land here while `capture` runs; nil otherwise.
-local capturing: {string:Workspace.Module}
+-- Windows names ignore case, a URI may spell the drive "d:" for "D:", and tl
+-- joins a dotted module's path with "/" ("C:\p\a/b.tl"), so paths compare by
+-- this.
+local function file_key(path: string): string
+   path = paths.native(path)
+   return paths.WINDOWS and path:lower() or path
+end
+
+-- The workspace whose env records module lookups while `capture` runs; nil
+-- otherwise.
+local capturing: Workspace
 
 local search_module = tl.search_module
 
--- What a require of `name` would load now.
-local function lookup(name: string): Workspace.Module, {string}
+-- What a require of `name` would load now: an open document's editor text,
+-- else the file's.
+local function lookup(ws: Workspace, name: string): Workspace.Module, {string}
    local path, fd, tried = search_module(name, true)
    if not fd then return {}, tried end
-   local text = fd:read("*a")
+   local doc = ws:document_at(path)
+   local text = doc and doc.text or fd:read("*a")
    fd:close()
    return { path = path, text = text }, tried
 end
@@ -181,14 +195,14 @@ end
 -- of a check still shows as a difference afterwards.
 tl.search_module = function(name: string, search_all: boolean): string, FILE, {string}
    if not capturing or not search_all then return search_module(name, search_all) end
-   local m, tried = lookup(name)
-   capturing[name] = m
+   local m, tried = lookup(capturing, name)
+   capturing.modules[name] = m
    if not m.path then return nil, nil, tried end
    return m.path, text_file(m.text), tried
 end
 
-local function capture<T>(modules: {string:Workspace.Module}, run: function(): T): T
-   capturing = modules
+local function capture<T>(ws: Workspace, run: function(): T): T
+   capturing = ws
    local ok, result = pcall(run)
    capturing = nil
    if not ok then error(result as any, 0) end
@@ -212,7 +226,7 @@ end
 -- captured like any require.
 function Workspace:rebuild_env()
    self.modules = {}
-   self.env = capture(self.modules, function(): tl.Env return new_env(self.config) end)
+   self.env = capture(self, function(): tl.Env return new_env(self.config) end)
    self.edits_since_rebuild = 0
    self.disk_tokens = {}
    self.scanned = nil
@@ -253,15 +267,8 @@ local function read(path: string): string
    return text
 end
 
--- Windows names ignore case, and a URI may spell the drive "d:" for "D:", so
--- paths from the client compare by this.
-local function file_key(path: string): string
-   path = paths.native(path)
-   return paths.WINDOWS and path:lower() or path
-end
-
 function Workspace:check(doc: Workspace.Document): Workspace.Check
-   local out = capture(self.modules, function(): Workspace.Check return check_in(self.env, doc) end)
+   local out = capture(self, function(): Workspace.Check return check_in(self.env, doc) end)
    -- Only a tl that loads modules without tl.search_module leaves any: their
    -- text as on disk after the check, and missing ones go unrecorded.
    for name, path in pairs(self.env.module_filenames) do
@@ -270,13 +277,25 @@ function Workspace:check(doc: Workspace.Document): Workspace.Check
    return out
 end
 
+-- Rebuilds the env when a require it answered would now load another file or
+-- text, a module that was missing included; true when it did, so every open
+-- document needs a re-check. Edits to an open module count only from here on:
+-- a rebuild per keystroke would cost a reload of every module.
+function Workspace:settle(): boolean
+   for name, m in pairs(self.modules) do
+      local now = lookup(self, name)
+      if now.path ~= m.path or now.text ~= m.text then
+         self:rebuild_env()
+         return true
+      end
+   end
+   return false
+end
+
 -- Records that the files at `changed` may differ on disk now: saved, written
--- by a rename or another tool, created, deleted. Every require the env
--- answered is looked up again, whichever files changed: a client without file
--- watching reports only saves of open files. Returns true when the env was
--- rebuilt (tlconfig.lua changed, or a require would load another file or
--- text, a module that was missing included), so every open document needs a
--- re-check.
+-- by a rename or another tool, created, deleted. Settles whichever files
+-- changed: a client without file watching reports only saves of open files.
+-- A changed tlconfig.lua is read again. Returns true when the env was rebuilt.
 function Workspace:disk_changed(changed: {string}): boolean
    self.disk_tokens = {}
    self.scanned = nil
@@ -288,14 +307,7 @@ function Workspace:disk_changed(changed: {string}): boolean
          return true
       end
    end
-   for name, m in pairs(self.modules) do
-      local now = lookup(name)
-      if now.path ~= m.path or now.text ~= m.text then
-         self:rebuild_env()
-         return true
-      end
-   end
-   return false
+   return self:settle()
 end
 
 function Workspace:type_report(): tl.TypeReport
@@ -336,8 +348,9 @@ local function exists(path: string): boolean
 end
 
 function Workspace:document_at(path: string): Workspace.Document
+   local key = file_key(path)
    for _, doc in pairs(self.documents) do
-      if doc.path == path then return doc end
+      if file_key(doc.path) == key then return doc end
    end
    return nil
 end

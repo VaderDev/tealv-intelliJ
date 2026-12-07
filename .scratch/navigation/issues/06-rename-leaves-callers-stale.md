@@ -102,3 +102,21 @@ cases unchanged unless justified.
   capture hook disabled). `references follow unsaved edits...` lost a wait on the publish after saving
   a file no require looked up; that save re-checks nothing now.
 - Not checked: the IDE itself (the repro above in CLion/IntelliJ, colors included) and Windows.
+
+**2026-12-07: second round, after the user's IDE check** (ADR 0001 eighth amendment). Still slow to recover,
+colors never recovering, with `cart.tl` open too. The server needed 9 ms once told; the delay was the telling:
+LSP4IJ's rename goes through `LSPIJUtils.applyWorkspaceEdit` with save=false, so a closed `cart.tl` reached
+disk at the IDE's autosave, and an open one reached the env only at its own save (modules came from disk).
+LSP4IJ's handling of `workspace/semanticTokens/refresh` looks right in its bytecode (clears its token cache,
+restarts the daemon), so colors were waiting on the same thing.
+- Server: an open document is the source of its module (`lookup` asks `document_at`); `Workspace:settle`
+  compares every require's current source with what the env loaded and rebuilds on a difference. Saves and
+  watched changes settle too; the new `teal/settle` notification settles on its own.
+- Plugin: `TealSettleNotifier` sends `teal/settle` 500 ms after `.tl` edits pause, at most every 5 s while they
+  don't (`Debouncer`, timings the user's); `TealClosedFileSaver` saves an edited closed `.tl` file at once.
+- Tests: `edits to an open module reach the files requiring it on teal settle` (also: its later save rebuilds
+  nothing), `teal settle with nothing changed re-checks nothing`, `DebouncerTest` (fake clock). Green on Lua
+  5.5, 5.1 and LuaJIT.
+- Not checked: the IDE (rename with `cart.tl` open and closed, callers and colors within ~0.5 s), Windows.
+- Then (user): a tab closed with unsaved edits left them in the IDE only. `TealClosedFileSaver` also saves on
+  `fileClosed` once no editor shows the file, so every `.tl` file the server reads from disk matches the IDE.

@@ -36,6 +36,7 @@
         <colorSettingsPage implementation="com.vaderdev.teal.TealColorSettingsPage"/>
         <configurationType implementation="com.vaderdev.teal.debug.TealDebugConfigurationType"/>
         <editorFactoryDocumentListener implementation="com.vaderdev.teal.server.TealClosedFileSaver"/>
+        <editorFactoryDocumentListener implementation="com.vaderdev.teal.server.TealSettleNotifier"/>
         <!-- Dark and Light inherit these through their parent schemes. -->
         <additionalTextAttributes scheme="Default" file="colorSchemes/TealDefault.xml"/>
         <additionalTextAttributes scheme="Darcula" file="colorSchemes/TealDarcula.xml"/>

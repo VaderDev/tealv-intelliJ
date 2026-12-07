@@ -2,8 +2,9 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-07 (ticket 06 fixed, uncommitted: the server watches `.tl` files and `tlconfig.lua`, so a
-rename's closed module, a checkout or a config change re-check open files without a save; IDE check pending.
+Last updated: 2026-12-07 (ticket 06, second round committed: open documents are the source of their modules,
+the plugin sends `teal/settle` 500 ms after typing pauses (at most every 5 s while it doesn't) and keeps `.tl`
+files no editor shows saved; IDE check pending.
 `./gradlew runClion` added, uncommitted: sandboxed CLion, not yet run by the user on Windows. Debugger attach retry
 is the high priority; otherwise base functionality over extras such as formatting).
 
@@ -46,6 +47,15 @@ Base functionality first (user, 2026-12-06), in this order:
    `**/tlconfig.lua`; ADR 0001 seventh amendment), captures module text as tl reads it, and sends
    `workspace/semanticTokens/refresh` after re-checks it starts. To check in the IDE: the ticket's repro, no
    error and the member function color on `cart:asd` with hello-shop.tl unsaved; also a `tlconfig.lua` edit.
+   **User, after b7ce6e5: still slow to recover, color never recovers; `cart.tl` was open too.** Server side is
+   9 ms once told. Causes: LSP4IJ's rename edits documents without saving (`applyWorkspaceEdit`, save=false),
+   so a closed `cart.tl` reached disk only at IDE autosave; an open one reached the env only at its save.
+   **Second round (committed, ADR 0001 eighth amendment, user chose the design and timings):** the env loads
+   an open module from its editor text; `teal/settle` (sent by `TealSettleNotifier` through `Debouncer`, 500 ms
+   idle / 5000 ms max) rebuilds when a require would load other text; `TealClosedFileSaver` saves a `.tl` file
+   no editor shows as soon as it changes or its last tab closes. Tests green on Linux (5.5, 5.1, LuaJIT).
+   **To check in the IDE:** the rename with `cart.tl` open and closed; callers and colors should update ~0.5 s
+   after it; closing an edited tab writes the file.
 3. **Document symbols** (`textDocument/documentSymbol`): Structure view, breadcrumbs, File Structure
    popup (Ctrl+F12), all empty for `.tl` today. Records (nested), enums, interfaces, functions, methods,
    top-level locals; names and positions are in tl's type report / `symbols_by_file`.

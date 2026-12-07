@@ -31,7 +31,7 @@ Every `.tl` file (`.d.tl` included) under the project root, minus the `build_dir
 _Avoid_: "project" (the IDE's notion, which can hold several roots), "source dir" (`source_dir` is narrower).
 
 **`tl` env**
-The Teal server's single `tl` environment, which every open document is checked against. It holds the project's predefined globals and caches every required module as it was on disk. It is rebuilt when a require it answered would load another file or text from disk (noticed on a save, or a file change the client watches), when `tlconfig.lua` changes, and after a fixed number of edits.
+The Teal server's single `tl` environment, which every open document is checked against. It holds the project's predefined globals and caches every required module as it was loaded: an open document's editor text, else the file on disk. It is rebuilt when a require it answered would now load another file or text (checked on a save, a file change the client watches, and the plugin's settle once typing pauses), when `tlconfig.lua` changes, and after a fixed number of edits.
 
 **LSP4IJ**
 An existing, free/OSS JetBrains-family plugin ([redhat-developer/lsp4ij](https://github.com/redhat-developer/lsp4ij)) that lets any IntelliJ-platform IDE — including Community Edition — act as a generic LSP client. All IDE-side UX for the [Teal server](#teal-server)'s features is LSP4IJ's stock UX. An external dependency, not this project's own code.
