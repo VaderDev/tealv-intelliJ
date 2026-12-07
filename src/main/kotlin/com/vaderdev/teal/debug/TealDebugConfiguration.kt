@@ -16,16 +16,21 @@ import com.vaderdev.teal.TealIcons
 import java.nio.file.Path
 import kotlin.io.path.isDirectory
 
-/** Where a session connects: the host application's emmy_core, and the folder its relative chunk names start from. */
+/**
+ * Where a session connects: the host application's emmy_core, and the folder its relative chunk names start from.
+ */
 data class HostEndpoint(
     val host: String = DEFAULT_HOST,
     val port: Int = DEFAULT_PORT,
     /** Null leaves emmylua_dap to its own working directory. */
     val sourceRoot: String? = null,
+    /** How long a refused attach is retried, so the host may start after Debug; 0 tries once. */
+    val waitSeconds: Int = DEFAULT_WAIT_SECONDS,
 ) {
     /** Why a session can't start here; null when it can. */
     fun problem(): String? = when {
         port !in 1..MAX_PORT -> "Port must be between 1 and $MAX_PORT"
+        waitSeconds < 0 -> "Wait for the host must be 0 seconds or more"
         sourceRoot != null && !Path.of(sourceRoot).isDirectory() -> "Source root $sourceRoot is not a folder"
         else -> null
     }
@@ -39,6 +44,9 @@ data class HostEndpoint(
 
         /** emmy_core's usual port, the EmmyLua plugins' default. */
         const val DEFAULT_PORT = 9966
+
+        /** Covers a host started together with Debug, not one that builds first. */
+        const val DEFAULT_WAIT_SECONDS = 10
 
         private const val MAX_PORT = 65535
     }
@@ -75,11 +83,13 @@ class TealDebugOptions : DAPRunConfigurationOptionsBase() {
     var host by string(HostEndpoint.DEFAULT_HOST)
     var port by property(HostEndpoint.DEFAULT_PORT)
     var sourceRoot by string()
+    var waitSeconds by property(HostEndpoint.DEFAULT_WAIT_SECONDS)
 
     fun endpoint(): HostEndpoint = HostEndpoint(
         host = host?.trim()?.ifEmpty { null } ?: HostEndpoint.DEFAULT_HOST,
         port = port,
         sourceRoot = sourceRoot?.trim()?.ifEmpty { null },
+        waitSeconds = waitSeconds,
     )
 }
 

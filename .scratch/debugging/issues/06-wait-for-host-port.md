@@ -1,5 +1,5 @@
 Type: task
-Status: ready-for-agent
+Status: wontfix
 Blocked by: 04
 
 ## What
@@ -30,3 +30,7 @@ like the reference repo's VS Code compound. See [spec.md](../spec.md) (Order: th
 - `./gradlew test buildPlugin` passes, `./gradlew compileTeal` clean.
 
 ## Comments
+
+**2026-12-07: wontfix, superseded by [10](10-retry-the-attach.md)** (user's choice). Retrying a refused attach
+waits for the port without reading the socket table: a refused connect never reaches emmy_core. The "Teal"
+configuration's "Wait for the host" covers a compound whose host builds first.

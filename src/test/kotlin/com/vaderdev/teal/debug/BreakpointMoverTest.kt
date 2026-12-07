@@ -159,7 +159,7 @@ class BreakpointMoverTest {
     @Test
     fun `the trace shows the wire, LSP4IJ's wrapper inside the move going out and outside it coming in`() {
         val wrapped = mutableListOf<MessageConsumer>()
-        val wrapping = answering().wrapping { consumer -> wrapped += consumer; consumer }
+        val wrapping = tapping({ consumer -> wrapped += consumer; consumer }, answering())
         val stream = MessageConsumer(sent::add)
         val endpoint = RemoteEndpoint(stream, object : Endpoint {
             override fun request(method: String, parameter: Any?): CompletableFuture<*> = CompletableFuture.completedFuture(null)
@@ -192,7 +192,7 @@ class BreakpointMoverTest {
             val mover = answering(moved(17), refused("type declaration, no code runs here"))
             val client = DSPLauncher.createClientLauncher(
                 object : IDebugProtocolClient {}, PipedInputStream(toClient), toAdapter, executor,
-                mover.wrapping(UnaryOperator.identity()),
+                tapping(UnaryOperator.identity(), mover),
             )
             client.startListening()
 

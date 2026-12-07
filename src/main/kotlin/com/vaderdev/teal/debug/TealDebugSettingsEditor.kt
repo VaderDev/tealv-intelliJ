@@ -15,6 +15,7 @@ class TealDebugSettingsEditor : SettingsEditor<TealDebugConfiguration>() {
     private lateinit var host: JBTextField
     private lateinit var port: JBTextField
     private lateinit var sourceRoot: TextFieldWithBrowseButton
+    private lateinit var waitSeconds: JBTextField
 
     private val panel = panel {
         row("Host:") {
@@ -35,6 +36,13 @@ class TealDebugSettingsEditor : SettingsEditor<TealDebugConfiguration>() {
                 .comment("The folder the host's package.path is relative to; absolute chunk names need none")
                 .component
         }
+        row("Wait for the host:") {
+            waitSeconds = textField()
+                .columns(COLUMNS_SHORT)
+                .comment("Seconds to keep trying while nothing listens on the port, so the host may start after Debug")
+                .component
+            label("seconds")
+        }
     }
 
     override fun resetEditorFrom(configuration: TealDebugConfiguration) {
@@ -42,14 +50,16 @@ class TealDebugSettingsEditor : SettingsEditor<TealDebugConfiguration>() {
         host.text = options.host.orEmpty()
         port.text = options.port.toString()
         sourceRoot.text = options.sourceRoot.orEmpty()
+        waitSeconds.text = options.waitSeconds.toString()
     }
 
-    // An unparsable port is kept as 0, so the configuration check names it
+    // An unparsable port or wait is kept invalid, so the configuration check names it
     override fun applyEditorTo(configuration: TealDebugConfiguration) {
         val options = configuration.options
         options.host = host.text.trim()
         options.port = port.text.trim().toIntOrNull() ?: 0
         options.sourceRoot = sourceRoot.text.trim().ifEmpty { null }
+        options.waitSeconds = waitSeconds.text.trim().toIntOrNull() ?: -1
     }
 
     override fun createEditor(): JComponent = panel

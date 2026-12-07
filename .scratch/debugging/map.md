@@ -55,6 +55,11 @@ companion plugin.
   [09](issues/09-move-breakpoints-to-lines-that-run.md): `breakpoints.tl`, `BreakpointMover`; a record used as a value
   emits code on its header line, so type declarations are grey only when tl elides them. Checked in CLion.
 
+- [Retry the attach](issues/10-retry-the-attach.md) with [07](issues/07-attach-error-messages.md) (2026-12-07): a
+  refused `launch` is retried for the configuration's "Wait for the host" (10 s), which supersedes 06's socket-table
+  polling; failures print one plain message by kind; a host killed mid-session ends the session (emmylua_dap sends no
+  `terminated` on a read error). Not yet tried in CLion.
+
 ## Not yet specified
 
 - Compiled output (`tl gen` / `cyan build` + plain `lua`): needs `emmy.fixPath` or running from the build folder;

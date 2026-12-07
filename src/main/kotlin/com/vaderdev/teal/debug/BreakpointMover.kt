@@ -7,7 +7,6 @@ import org.eclipse.lsp4j.debug.SetBreakpointsArguments
 import org.eclipse.lsp4j.debug.SetBreakpointsResponse
 import org.eclipse.lsp4j.debug.SourceBreakpoint
 import org.eclipse.lsp4j.jsonrpc.MessageConsumer
-import org.eclipse.lsp4j.jsonrpc.RemoteEndpoint
 import org.eclipse.lsp4j.jsonrpc.debug.messages.DebugResponseMessage
 import org.eclipse.lsp4j.jsonrpc.messages.Message
 import org.eclipse.lsp4j.jsonrpc.messages.RequestMessage
@@ -16,7 +15,6 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.function.UnaryOperator
 
 /** Says where breakpoints on [lines] of the file at [path] stop; completes with null when it can't tell. */
 fun interface BreakpointPlacer {
@@ -30,7 +28,8 @@ fun interface BreakpointPlacer {
  * response is expanded back to the breakpoints LSP4IJ asked for. When the placer can't answer in [timeout],
  * the request goes out as it was.
  */
-class BreakpointMover(private val placer: BreakpointPlacer, private val timeout: Duration = Duration.ofSeconds(2)) {
+class BreakpointMover(private val placer: BreakpointPlacer, private val timeout: Duration = Duration.ofSeconds(2)) :
+    WireTap {
 
     /** Requests sent with moved lines, by request id (the response's `request_seq`). */
     private val moves = ConcurrentHashMap<String, BreakpointMove>()
@@ -41,23 +40,15 @@ class BreakpointMover(private val placer: BreakpointPlacer, private val timeout:
 
     private val failureLogged = AtomicBoolean()
 
-    /**
-     * Wraps the consumers of a launcher the way [wrapper] does, plus the move. lsp4j applies it to the outgoing
-     * stream and to the incoming endpoint; the trace then shows what the adapter got and answered.
-     */
-    fun wrapping(wrapper: UnaryOperator<MessageConsumer>): UnaryOperator<MessageConsumer> = UnaryOperator { consumer ->
-        if (consumer is RemoteEndpoint) wrapper.apply(incoming(consumer)) else outgoing(wrapper.apply(consumer))
-    }
-
-    // Never blocks: `setBreakpoints` may be sent from the EDT.
-    internal fun outgoing(next: MessageConsumer) = MessageConsumer { message ->
+    // Never blocks: `setBreakpoints` may be sent from the EDT
+    override fun outgoing(next: MessageConsumer) = MessageConsumer { message ->
         val ready = prepare(message)
         synchronized(sendOrder) {
             sent = sent.thenCombine(ready) { _, prepared -> prepared }.thenAccept { send(next, it) }
         }
     }
 
-    internal fun incoming(next: MessageConsumer) = MessageConsumer { message ->
+    override fun incoming(next: MessageConsumer) = MessageConsumer { message ->
         val response = message as? DebugResponseMessage
         val move = response?.responseId?.let(moves::remove)
         val result = response?.result

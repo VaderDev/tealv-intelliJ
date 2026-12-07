@@ -2,15 +2,16 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-07 (project index built on branch `aa/project-index-3d949a`, rebased on `main`, not merged;
-user tried on-type indentation: works; Enter between brackets now opens an empty line, Reformat Code drops spaces
-in `[ ]`; `main` unpushed, 0.10.0 not uploaded yet; 0.9.1 was never uploaded).
+Last updated: 2026-12-07 (project index and debugger attach retry, tickets 10 and 07, both on `main`; user tried
+on-type indentation: works; Enter between brackets now opens an empty line, Reformat Code drops spaces in `[ ]`;
+`main` unpushed, 0.10.0 not uploaded yet; 0.9.1 was never uploaded).
 
 ## Next step
 
 **Try Enter between brackets in the IDE** (user; the rest of on-type indentation checked out, 2026-12-07):
 `local x = {|}`, `foo(|)`, `t[|]` + Enter -> caret on an indented empty line, closer below at the opener's level;
-nothing splits inside a comment or string (`-- {|}`). Also Reformat Code on `foo [ 2 ]`. Then **release 0.10.0**, which includes it (user, 2026-12-07:
+nothing splits inside a comment or string (`-- {|}`). Also Reformat Code on `foo [ 2 ]`, and the debugger's attach
+retry (item 2 below). Then **release 0.10.0**, which includes it (user, 2026-12-07:
 folded in; changeNotes, README and `plugin.xml` say so).
 
 What to try (`.scratch/formatting/spec.md`, "Indentation while typing"):
@@ -30,18 +31,14 @@ Release checks for 0.10.0 passed (user, 2026-12-07): ticket 06 rename, Lua disco
 
 Ranked 2026-12-07 (base functionality over extras, user 2026-12-06):
 
-2. **Debugger: retry the attach when it fails on start** (high priority, user 2026-12-07), together with
-   **ticket 07** (readable attach errors). Today a "Teal" debug session whose first connect to the host's
-   emmy_core fails (host still starting, port not open yet) just ends with the error. Retry for a few seconds
-   before giving up; the console shows the attempts, cancel stops them. Safe under the spec's "no test
-   connection" rule only while the failure is a refused connect (nothing listening, so emmy_core never saw it).
-   Overlaps ticket 06 (wait for the host's port by polling the socket table): a retry may cover its
-   compound-configuration case without the netstat parsing; settle which before building either. Final failure
-   gets ticket 07's message. Needs a ticket in `.scratch/debugging/issues/`.
+2. **Try the attach retry and the attach messages in CLion** (user; `.scratch/debugging/issues/10-retry-the-attach.md`
+   and `07-attach-error-messages.md`, Verify): Debug before the host starts (attaches, "Attached after ..."), Stop
+   while waiting, host not running (one red line), wrong port, host killed at a breakpoint (session ends), a compound
+   of `hello --debug` and "Teal" with a wait covering the build.
 3. **Document symbols** (`textDocument/documentSymbol`): Structure view, breadcrumbs, File Structure
    popup (Ctrl+F12), all empty for `.tl` today. Records (nested), enums, interfaces, functions, methods,
    top-level locals; names and positions are in tl's type report / `symbols_by_file`.
-4. **Try the project index in the IDE** (`.scratch/project-index/`, branch `aa/project-index-3d949a`): move a
+4. **Try the project index in the IDE** (`.scratch/project-index/`, on `main`): move a
    folder holding a module (Refactor | Move, and outside the IDE), then Alt+Enter on `unknown type X` offers
    the new module name; Find Usages still reaches closed files. Unverified: that LSP4IJ forwards folder
    events through the `**/*` create/delete watcher (read from its bytecode only), Windows.
@@ -63,9 +60,8 @@ After those, roughly in order:
   versions from the repo's tags, file from `raw.githubusercontent.com/teal-language/tl/v<ver>/tl.lua` via the
   IDE's HTTP client (proxy), cached under the IDE system dir (`download/ToolCache`); offer only >= the bundled
   version.
-- **Debugging, rest** (`.scratch/debugging/spec.md`, `map.md`): ticket 06 (wait for the host's port) if the
-  retry doesn't cover compound configurations; then Teal-only debugging (plain `lua`, plugin-provided
-  emmy_core).
+- **Debugging, rest** (`.scratch/debugging/spec.md`, `map.md`): Teal-only debugging (plain `lua`, plugin-provided
+  emmy_core). Maybe report upstream: emmylua_dap sends no `terminated` when reading from the host fails.
 - **Rename conflict check**: a new name may shadow or be shadowed.
 - **Type hierarchy** (records `is` interfaces) and **call hierarchy**.
 - **Doc comments ticket 06**: color `@param`/`@return`... via semantic tokens -> `DOC_COMMENT_TAG` (needs triage).
@@ -126,16 +122,17 @@ After those, roughly in order:
 
 ## Done
 
-On branch `aa/project-index-3d949a` (not merged):
+In 0.10.0 too, committed after the bump (on `main`, unpushed):
 
 - **Project index** (`index.tl`, ADR 0001 tenth amendment, `.scratch/project-index/`): workspace files with each
   file's words and top-level declarations, built on first use (this repo: ~90 ms), kept current by document
   edits and watched changes; a third watcher (`**/*`, create/delete) carries folder moves. The quick fix and the
   Find Usages/rename scan use it instead of a walk and a read of every file per request. Server tests green on
   Lua 5.5, 5.1, LuaJIT.
-
-In 0.10.0 too, committed after the bump (on `main`, unpushed):
-
+- **Attach retry and readable attach errors** (debugging tickets 10 and 07): a refused attach is retried for the
+  "Teal" configuration's new "Wait for the host" (10 s), so a compound configuration can start host and debugger;
+  ticket 06 superseded. Failures print one plain line by kind instead of two wrapped exceptions; a host killed
+  mid-session ends the session. Not tried in the IDE.
 - **Enter between brackets** (`TealEnterBetweenBracketsHandler`): `{|}` + Enter splits into three lines. The plugin
   moves the closer down before the Enter (LSP4IJ puts the caret past any edit starting at it, so the server can't);
   the server re-indents a closer line below a blank new line. Server tests only; not tried in the IDE.

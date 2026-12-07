@@ -67,6 +67,14 @@ class TealDebugAdapterTest {
     }
 
     @Test
+    fun `the host is waited for 10 s by default, a negative wait is refused`() {
+        assertEquals(10, TealDebugOptions().endpoint().waitSeconds)
+        assertEquals(0, TealDebugOptions().apply { waitSeconds = 0 }.endpoint().waitSeconds)
+        assertNull(HostEndpoint(waitSeconds = 0).problem())
+        assertEquals("Wait for the host must be 0 seconds or more", HostEndpoint(waitSeconds = -1).problem())
+    }
+
+    @Test
     fun `each supported platform has its own pinned asset, folder and executable`() {
         val cache = ToolCache(tmp)
         val adapters = EmmyLuaDap.supportedPlatforms.map { EmmyLuaDap.forPlatform(it, cache)!! }

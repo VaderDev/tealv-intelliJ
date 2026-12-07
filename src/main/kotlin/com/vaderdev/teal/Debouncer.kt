@@ -1,8 +1,5 @@
 package com.vaderdev.teal
 
-import com.intellij.util.concurrency.AppExecutorUtil
-import java.util.concurrent.TimeUnit
-
 /**
  * Runs [action] once [event] calls pause for [idleMillis], and at least every [maxWaitMillis] while they
  * don't. Thread-safe. [schedule] runs a task after a delay and returns what cancels it.
@@ -39,9 +36,4 @@ class Debouncer(
         }
         action()
     }
-}
-
-private fun scheduleOnPool(delayMillis: Long, task: () -> Unit): () -> Unit {
-    val future = AppExecutorUtil.getAppScheduledExecutorService().schedule(task, delayMillis, TimeUnit.MILLISECONDS)
-    return { future.cancel(false) }
 }

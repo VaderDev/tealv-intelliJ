@@ -76,8 +76,9 @@ does. The first time, the plugin fetches the debug adapter by itself. No EmmyLua
   reason), `localhost` (-> `[::1]`) for a host bound to IPv6.
 - **Order: the host first.** emmylua_dap makes one connect attempt (5 s timeout). A failure ends the session with a
   message naming host and port and saying to start the host first. Never a test connection: emmy_core would take it
-  for the IDE (the reference repo's VS Code task reads the socket table for the same reason). Waiting for the port, so
-  a CLion compound configuration can start host and debugger together, is ticket 06.
+  for the IDE (the reference repo's VS Code task reads the socket table for the same reason).
+  Amended 2026-12-07 (ticket 10): a refused attach is retried for the configuration's "Wait for the host" (10 s by
+  default), so a CLion compound configuration can start host and debugger together; ticket 06 is superseded.
 - **Source mapping.** A host names a chunk after the path it loaded (`@D:/.../scripts/hello-teal.tl` in the
   reference host, `@./scripts/foo.tl` under a plain `tl.loader()` with a relative `package.path`). Breakpoints match
   by path suffix whatever the root; frames take an absolute name as is and resolve a relative one against the source
@@ -96,6 +97,8 @@ does. The first time, the plugin fetches the debug adapter by itself. No EmmyLua
 3. [03: Pinned tool downloads](issues/03-pinned-tool-downloads.md)
 4. [04: Teal debug configuration](issues/04-teal-debug-adapter.md) (blocked by 03)
 5. [05: Document debugging](issues/05-document-debugging.md) (blocked by 04)
-6. [06: Wait for the host's port](issues/06-wait-for-host-port.md) (blocked by 04)
-7. [07: Attach error messages](issues/07-attach-error-messages.md)
+6. [06: Wait for the host's port](issues/06-wait-for-host-port.md) (wontfix, superseded by 10)
+7. [07: Attach error messages](issues/07-attach-error-messages.md) (resolved)
 8. [08: Breakpoints on lines without code](issues/08-breakpoints-on-lines-without-code.md) (grilling, needs a decision)
+9. [09: Move breakpoints to lines that run](issues/09-move-breakpoints-to-lines-that-run.md) (resolved)
+10. [10: Retry the attach](issues/10-retry-the-attach.md) (resolved)

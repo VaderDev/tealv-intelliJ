@@ -47,13 +47,13 @@ Then:
 
 1. Run | Edit Configurations | + | **Teal**. Host `127.0.0.1` and port `9966` by default; they must match the host's `tcpListen` (use `localhost` only for a host listening on IPv6). Source root defaults to the project root; chunk names that are relative paths are resolved against it.
 2. Start the host, so it waits on its port.
-3. Debug the Teal configuration. Breakpoints in `.tl` and `.lua` files stop with frames, variables and stepping across both. A breakpoint on a line where no code runs (a blank line, `else`, a record body) moves to the line that does, or turns grey with the reason in its tooltip.
+3. Debug the Teal configuration. The host may also start after Debug: while nothing listens on the port, the configuration keeps trying for its **Wait for the host** (10 s by default), so a compound configuration can start both.
+   Breakpoints in `.tl` and `.lua` files stop with frames, variables and stepping across both. A breakpoint on a line where no code runs (a blank line, `else`, a record body) moves to the line that does, or turns grey with the reason in its tooltip.
 
 The first Debug downloads the debug adapter, [emmylua_dap](https://github.com/EmmyLuaLs/emmylua_dap) 0.5.0 (MIT), from its GitHub release, checks its SHA-256 and unpacks it into `<IDE system folder>/teal/emmylua_dap-0.5.0-<platform>/`, for example `emmylua_dap-0.5.0-win32-x64`. Offline, put `emmylua_dap` (`emmylua_dap.exe` on Windows) from that release into that folder by hand; the error message names both.
 
 Limits:
 
-- The host must be listening before Debug: the adapter connects once.
 - With a Lua plugin installed (EmmyLua...), the `.lua` gutter creates that plugin's own breakpoints; they reach a Teal session only with LSP4IJ 0.30.2 or newer.
 - `.tl` compiled ahead of time to `.lua` is debugged as the `.lua` file, not mapped back.
 - No launching of plain `lua` programs from the IDE yet: attach mode only.
