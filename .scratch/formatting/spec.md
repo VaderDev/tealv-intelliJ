@@ -75,10 +75,15 @@ Reformat Code (whole file or selection) fixes indentation and a few spacing rule
   closer Enter carried along stays after the caret, the line indented for what is typed before it
   (`cart:add("cheese",\n      |)`, `f(\n      |)`, `t[\n      |]`) (user, 2026-12-07); a carried `end` still dedents.
   Enter between braces (`{|}`, outside comments and strings) first moves the closer to a line of its own
-  (`TealEnterBetweenBracesHandler`, plugin side: an edit starting at the caret makes LSP4IJ move the caret past it),
+  (`TealEnterHandler`, plugin side: an edit starting at the caret makes LSP4IJ move the caret past it),
   then indents both lines; the server re-indents a line starting like a closer below a blank new line. Below a
   `---` line (not `----`, not inside a long string), Enter continues the doc comment: `--- ` at that line's indent
-  (user, 2026-12-07). Nothing
+  (user, 2026-12-07). Enter on a blank new line below a block's header (`function f()`, `if a then`, `else`, `do`,
+  `repeat`, `record R`...) adds the block's closer (`end`, `until`) on a line below it, at the header's statement indent,
+  unless one is there (user, 2026-12-07). Indentation decides: the first code line below at that indent or less
+  closes the block only as its closer (`else`/`elseif` too after `then`) at exactly that indent, so a new `if` above
+  its function's `end` gets one of its own. Not after an unfinished header (`f(a,`, `if a and`). The edit lands on
+  the line below the caret; at the end of the text `TealEnterHandler` adds that line before the Enter. Nothing
   inside a long string or comment, nothing past a lex error. The TextMate `indentationRules` stay as the editor's
   first guess, kept when the server doesn't answer in time.
 

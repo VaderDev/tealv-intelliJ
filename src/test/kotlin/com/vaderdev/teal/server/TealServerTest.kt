@@ -570,6 +570,42 @@ class TealServerTest {
     }
 
     @Test
+    fun `Enter below a block header adds its missing closer`() {
+        start()
+        assertEquals("local function add(x: any)\n   \nend\n", typed("local function add(x: any)\n|\n", "\n"))
+        assertEquals("if a then\n   \nend\n", typed("if a then\n|\n", "\n"))
+        assertEquals("for i = 1, 3 do\n   \nend\n", typed("for i = 1, 3 do\n|\n", "\n"))
+        assertEquals("repeat\n   \nuntil\n", typed("repeat\n|\n", "\n"))
+        assertEquals("local record R\n   \nend\n", typed("local record R\n|\n", "\n"))
+        assertEquals("if a then\n   b()\nelse\n   \nend\n", typed("if a then\n   b()\nelse\n|\n", "\n"))
+        assertEquals("local f = function()\n   \nend\nlocal y = 1\n", typed("local f = function()\n|\nlocal y = 1\n", "\n"))
+        // The `end` at the header line's indent, not the wrapped line's.
+        assertEquals("if a\n      and b then\n   \nend\n", typed("if a\n      and b then\n|\n", "\n"))
+        // An `end` further left closes the enclosing function, not the new `if`.
+        assertEquals(
+            "local function f()\n   if a then\n      \n   end\nend\n",
+            typed("local function f()\n   if a then\n|\nend\n", "\n"),
+        )
+    }
+
+    @Test
+    fun `Enter adds no closer to a closed block, an unfinished header or a function type`() {
+        start()
+        assertEquals("local function f()\n   \n   x()\nend\n", typed("local function f()\n|\n   x()\nend\n", "\n"))
+        assertEquals("if a then\n   \nelse\nend\n", typed("if a then\n|\nelse\nend\n", "\n"))
+        // A comment further left is no code.
+        assertEquals("if a then\n   \n-- note\nend\n", typed("if a then\n|\n-- note\nend\n", "\n"))
+        assertEquals("local function f(a,\n      \n", typed("local function f(a,\n|\n", "\n"))
+        assertEquals("if a and\n      \n", typed("if a and\n|\n", "\n"))
+        assertEquals("local f: function(x: integer)\n\n", typed("local f: function(x: integer)\n|\n", "\n"))
+        // Only below the header line, and only on a blank new line.
+        assertEquals("local function f()\n   \n   \nend\n", typed("local function f()\n   \n|\nend\n", "\n"))
+        assertEquals("if a then\n   b()\n", typed("if a then\n|b()\n", "\n"))
+        // No line below: an edit at the caret would carry the caret past it, so the plugin adds the line first.
+        assertEquals("local function f()\n   ", typed("local function f()\n|", "\n"))
+    }
+
+    @Test
     fun `Enter inside a long string changes nothing`() {
         start()
         assertEquals("local s = [[\n  abc\n", typed("local s = [[\n  abc\n|", "\n"))

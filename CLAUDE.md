@@ -18,7 +18,7 @@ to Lua. Vocabulary in `CONTEXT.md`, decisions in `docs/adr/` (read both before d
 - `src/main/kotlin/` - plugin side: LSP4IJ factory and `lua` discovery (`TealLuaRuntime`, also
   used by the tests), Settings page (`TealConfigurable`, `TlLibrary`), script extraction,
   TextMate bundle, semantic colors and the Color Scheme | Teal page, icon, spellchecker,
-  `TealEnterBetweenBracesHandler` (Enter in `{|}` opens an empty line; the server indents it).
+  `TealEnterHandler` (Enter leaves a line below for the server's edits: `{|}` splits, end of text gets one).
   `server/` also holds two document listeners: `TealClosedFileSaver` (keeps `.tl` files no
   editor shows saved) and `TealSettleNotifier` (`teal/settle` once typing pauses, via `Debouncer`).
   `debug/` - the "Teal" run configuration and LSP4IJ debug adapter (emmylua_dap), plus

@@ -37,7 +37,7 @@
         <configurationType implementation="com.vaderdev.teal.debug.TealDebugConfigurationType"/>
         <editorFactoryDocumentListener implementation="com.vaderdev.teal.server.TealClosedFileSaver"/>
         <editorFactoryDocumentListener implementation="com.vaderdev.teal.server.TealSettleNotifier"/>
-        <enterHandlerDelegate implementation="com.vaderdev.teal.TealEnterBetweenBracesHandler"/>
+        <enterHandlerDelegate implementation="com.vaderdev.teal.TealEnterHandler"/>
         <!-- Dark and Light inherit these through their parent schemes. -->
         <additionalTextAttributes scheme="Default" file="colorSchemes/TealDefault.xml"/>
         <additionalTextAttributes scheme="Darcula" file="colorSchemes/TealDarcula.xml"/>
