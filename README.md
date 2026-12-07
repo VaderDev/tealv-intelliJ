@@ -13,6 +13,7 @@ A companion IntelliJ plugin bringing Teal (`.tl`) support to IntelliJ IDEA, CLio
 - Go to Implementation from a record field to its method bodies.
 - A quick fix for `unknown type X`: Alt+Enter adds the `require` of the module that declares the global type.
 - Reformat Code (file or selection): indentation and spacing, never moving code between lines.
+- Indentation while typing: Enter indents the new line the way Reformat Code would, and `end`, `else`, `until` or a closing bracket typed on its own line moves back to its block.
 - Debugging `.tl` and `.lua` files that run in a host application, see [Debugging](#debugging).
 
 Architecture and rationale: [ADR 0001](docs/adr/0001-lsp-client-architecture-for-teal-plugin.md).

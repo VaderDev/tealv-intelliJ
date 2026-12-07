@@ -2,14 +2,13 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-07 (indentation while typing done on `main`, server-side `textDocument/onTypeFormatting`,
-unpushed and untried in the IDE; 0.10.0 bump committed before it, not pushed; 0.9.1 was never uploaded).
+Last updated: 2026-12-07 (indentation while typing folded into 0.10.0: changeNotes, README, plugin.xml; `main`
+unpushed, 0.10.0 not uploaded yet; 0.9.1 was never uploaded).
 
 ## Next step
 
-**Try indentation while typing in the IDE** (user), then **release**. `main` now has the feature on top of the
-0.10.0 bump commit: either release it as 0.10.0 (amend the bump's `changeNotes`, README feature list and
-`plugin.xml` description) or upload 0.10.0 from `3de89a8` first and ship this in 0.10.1. User's call.
+**Try indentation while typing in the IDE** (user), then **release 0.10.0**, which includes it (user, 2026-12-07:
+folded in; changeNotes, README and `plugin.xml` say so).
 
 What to try (`.scratch/formatting/spec.md`, "Indentation while typing"):
 - Enter after `function f()`, `if a then`, `local t = {`, `foo(a,` (+2, hanging), `local s = a ..` (+2), inside a
@@ -108,7 +107,7 @@ After those, roughly in order:
 
 ## Done
 
-After the 0.10.0 bump (on `main`, unpushed):
+In 0.10.0 too, committed after the bump (on `main`, unpushed):
 
 - **Indentation while typing** (`format.on_type`, `textDocument/onTypeFormatting`): Enter and typed closers get
   Reformat Code's levels from the code above the caret; edits' checks deferred to the next message (ADR 0001 ninth
