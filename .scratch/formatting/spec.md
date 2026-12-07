@@ -66,7 +66,10 @@ Reformat Code (whole file or selection) fixes indentation and a few spacing rule
   (the last top-level statement, blocks still open, tl's recovered tree). Enter indents the new line, and re-indents
   the line it leaves when that starts like a closer (`end` dedented as typed, then grown into `ending`); a closer
   typed first on its line (`end`, `else`, `until`, a bracket) re-indents it. A new line with no token yet continues
-  (+2) after an operator, `.`, `:`, `,`, `and`/`or`/`not` in a block; inside brackets by the bracket rule. Nothing
+  (+2) after an operator, `.`, `:`, `,`, `and`/`or`/`not` in a block; inside brackets by the bracket rule. Enter between a bracket pair (`{|}`, `(|)`, `[|]`, outside comments and
+  strings) first moves the closer to a line of its own (`TealEnterBetweenBracketsHandler`, plugin side: an edit
+  starting at the caret makes LSP4IJ move the caret past it), then indents both lines; the server re-indents a line
+  starting like a closer below a blank new line. Nothing
   inside a long string or comment, nothing past a lex error. The TextMate `indentationRules` stay as the editor's
   first guess, kept when the server doesn't answer in time.
 

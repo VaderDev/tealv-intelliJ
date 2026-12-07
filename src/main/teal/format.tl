@@ -718,28 +718,37 @@ end
 
 -- Edits for a keystroke the editor reports: `ch` typed with the caret then
 -- on line `y` (1-based), `character` UTF-16 units in. Enter indents the new
--- line, and re-indents the one it leaves when that starts like a closer; a
--- closer typed first on its line (`end`, `else`, `until`, a bracket)
--- re-indents that line. Everything else stays as typed.
+-- line, and re-indents the one it leaves when that starts like a closer, and
+-- the one below a blank new line when that does: "{\n|\n}", a bracket pair
+-- the plugin split. A closer typed first on its line (`end`, `else`,
+-- `until`, a bracket) re-indents that line. Everything else stays as typed.
 function format.on_type(text: string, path: string, y: integer, character: integer, ch: string, indent: string): {lsp.TextEdit}
-   local offsets = line_offsets(text, y + 1)
+   local offsets = line_offsets(text, y + 2)
    if not offsets[y] then return {} end
    local line = line_at(text, offsets, y)
    local targets: {integer} = {}
+   local closer_below = false
    if ch == "\n" then
       if y > 1 and starts_like_closer(line_at(text, offsets, y - 1)) then table.insert(targets, y - 1) end
       if line:sub(1, character):match("^[ \t]*$") then table.insert(targets, y) end
+      closer_below = offsets[y + 1] and line:match("^[ \t]*$") and starts_like_closer(line_at(text, offsets, y + 1))
    elseif starts_like_closer(line) and closes_at(line, character, path) then
       -- A closer is ASCII, so `character` counts bytes here.
       table.insert(targets, y)
    end
    if #targets == 0 then return {} end
 
-   local levels = typed_levels(text, path, targets[1], y, offsets)
+   local levels = typed_levels(text, path, targets[1], y, offsets) or {}
+   if closer_below then
+      -- Apart: the blank line's level comes from the code above it alone.
+      local below = typed_levels(text, path, y + 1, y + 1, offsets)
+      levels[y + 1] = below and below[y + 1]
+      table.insert(targets, y + 1)
+   end
    local edits: {lsp.TextEdit} = {}
    for _, t in ipairs(targets) do
       local old = line_at(text, offsets, t):match("^[ \t]*")
-      local new = levels and levels[t] and indent:rep(levels[t])
+      local new = levels[t] and indent:rep(levels[t])
       if new and new ~= old then
          table.insert(edits, {
             range = { start = { line = t - 1, character = 0 }, ["end"] = { line = t - 1, character = #old } },

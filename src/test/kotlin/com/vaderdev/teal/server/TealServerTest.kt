@@ -532,6 +532,17 @@ class TealServerTest {
     }
 
     @Test
+    fun `Enter between brackets the plugin split indents the empty line and the closer below`() {
+        start()
+        // As the plugin leaves "{|}" before the Enter: closer on its own line, at the opener line's indent.
+        assertEquals("local function f()\n   local x = {\n      \n   }", typed("local function f()\n   local x = {\n|\n   }", "\n"))
+        assertEquals("local x = foo({\n   \n})", typed("local x = foo({\n|\n   })", "\n"))
+        assertEquals("print(\n   \n)\n", typed("print(\n   |\n)\n", "\n"))
+        // Only below a blank new line: Enter that carried code along leaves the closer as written.
+        assertEquals("local t = {\n   a = 1,\n   b = 2\n  }", typed("local t = {\n   a = 1,\n|b = 2\n  }", "\n"))
+    }
+
+    @Test
     fun `Enter inside a long string changes nothing`() {
         start()
         assertEquals("local s = [[\n  abc\n", typed("local s = [[\n  abc\n|", "\n"))
