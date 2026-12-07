@@ -55,6 +55,29 @@ local DECLARATION_KEYWORDS: {string:boolean} = {
    record = true, enum = true, interface = true, type = true, macroexp = true,
 }
 
+function syntax.is_lua(path: string): boolean
+   return path:lower():sub(-4) == ".lua"
+end
+
+-- tl's parse tree for `tokens` (`.lua` paths parse as Lua) and the errors it
+-- recovered from. A parser crash is one more error, at 1:1, with no tree.
+-- Parses a copy: tl's parser inserts tokens of its own (a `;` before a line
+-- opening with `(`, a guessed closer after an error) that are in no text, and
+-- each parse of the same list would add them again.
+function syntax.parse(tokens: {tl.Token}, path: string): syntax.Node, {tl.Error}
+   local copy: {tl.Token} = {}
+   for i, tk in ipairs(tokens) do copy[i] = tk end
+   local errs: {tl.Error} = {}
+   local is_lua = syntax.is_lua(path)
+   -- A closure, so the language literals meet tl's enum, which tl doesn't export.
+   local ok, ast = pcall(function(): tl.Node
+      return (tl.parse_program(copy, errs, path, is_lua and "lua" or "tl"))
+   end)
+   if ok then return ast as syntax.Node, errs end
+   table.insert(errs, { y = 1, x = 1, filename = path, msg = "tl could not parse this file: " .. tostring(ast) })
+   return nil, errs
+end
+
 function syntax.index(tokens: {tl.Token}): syntax.Index
    local at: syntax.Index = {}
    for i, tk in ipairs(tokens) do
@@ -81,10 +104,8 @@ end
 -- the tokens alone can't tell one from the `x` of `a, x = 1, 2`.
 function syntax.table_keys(tokens: {tl.Token}, path: string): {integer:integer}
    local out: {integer:integer} = {}
-   local ok, ast = pcall(tl.parse_program, tokens, {}, path)
-   -- On failure, pcall's second value is the error, not a Node.
-   local root = ast as any
-   if not ok or not root is {any:any} then return out end
+   local root = syntax.parse(tokens, path)
+   if not root then return out end
    local at = syntax.index(tokens)
    local function visit(node: syntax.Node)
       if node.kind == "literal_table" then
@@ -97,7 +118,7 @@ function syntax.table_keys(tokens: {tl.Token}, path: string): {integer:integer}
       end
       for _, child in ipairs(syntax.children(node)) do visit(child) end
    end
-   visit(root as syntax.Node)
+   visit(root)
    return out
 end
 

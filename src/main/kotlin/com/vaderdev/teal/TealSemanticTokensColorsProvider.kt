@@ -6,7 +6,7 @@ import com.intellij.psi.PsiFile
 import com.redhat.devtools.lsp4ij.features.semanticTokens.SemanticTokensColorsProvider
 
 /**
- * Colors the Teal server's semantic tokens (teal-server/semantic.lua) with the IDE's standard Language
+ * Colors the Teal server's semantic tokens (src/main/teal/semantic.tl) with the IDE's standard Language
  * Defaults keys, so .tl files follow the user's color scheme the way Lua files do. LSP4IJ's stock mapping
  * can't do that: it has no global-variable key, colors every plain `variable` as a reassigned local, and
  * honors `defaultLibrary` on functions only. `global` is the server's own modifier. Built-ins get [TealColors]

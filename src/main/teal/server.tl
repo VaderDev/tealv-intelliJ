@@ -148,16 +148,16 @@ local function document(td: lsp.TextDocumentIdentifier): Workspace.Document
    return td and workspace.documents[td.uri]
 end
 
--- Requests about a position in an open document. A document the client
--- never opened has nothing to answer with.
-local type Positional = function(Workspace, Workspace.Document, lsp.Position): any
+-- Requests about a position in an open document; `params` carries the rest of
+-- the request. A document the client never opened has nothing to answer with.
+local type Positional = function(Workspace, Workspace.Document, lsp.Position, params: any): any
 
 local function positional(feature: Positional): Handler
    return function(params: any): any
       local p = params as lsp.TextDocumentPositionParams
       local doc = document(p.textDocument)
       if not doc or type(p.position) ~= "table" then return json.null end
-      local result = feature(workspace, doc, p.position)
+      local result = feature(workspace, doc, p.position, params)
       if result == nil then return json.null end
       return result
    end
@@ -177,21 +177,16 @@ requests["completionItem/resolve"] = function(params: any): any
    return features.resolve_completion(workspace, params as lsp.CompletionItem)
 end
 
-requests["textDocument/references"] = function(params: any): any
-   local p = params as lsp.ReferenceParams
-   local include = type(p.context) == "table" and p.context.includeDeclaration == true
-   return positional(function(ws: Workspace, doc: Workspace.Document, position: lsp.Position): any
-      return features.references(ws, doc, position, include)
-   end)(params)
-end
+requests["textDocument/references"] = positional(function(ws: Workspace, doc: Workspace.Document, position: lsp.Position, params: any): any
+   local context = (params as lsp.ReferenceParams).context
+   return features.references(ws, doc, position, type(context) == "table" and context.includeDeclaration == true)
+end)
 
-requests["textDocument/rename"] = function(params: any): any
+requests["textDocument/rename"] = positional(function(ws: Workspace, doc: Workspace.Document, position: lsp.Position, params: any): any
    local new_name = (params as lsp.RenameParams).newName
-   if type(new_name) ~= "string" then return json.null end
-   return positional(function(ws: Workspace, doc: Workspace.Document, position: lsp.Position): any
-      return features.rename(ws, doc, position, new_name)
-   end)(params)
-end
+   if type(new_name) ~= "string" then return nil end
+   return features.rename(ws, doc, position, new_name)
+end)
 
 requests["textDocument/codeAction"] = function(params: any): any
    local p = params as lsp.CodeActionParams

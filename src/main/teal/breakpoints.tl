@@ -293,10 +293,10 @@ end
 -- type-checked in it to know which type declarations emit code; without, they
 -- all count as not running. Nil when the text doesn't parse.
 function breakpoints.place(text: string, path: string, lines: {integer}, env?: tl.Env): {breakpoints.Target}
-   local is_lua = path:lower():sub(-4) == ".lua"
-   local tokens, errs = tl.lex(text, path)
-   if #errs > 0 then return nil end
-   local ast = tl.parse_program(tokens, errs, path, is_lua and "lua" or "tl")
+   local is_lua = syntax.is_lua(path)
+   local tokens, lex_errors = tl.lex(text, path)
+   if #lex_errors > 0 then return nil end
+   local ast, errs = syntax.parse(tokens, path)
    if #errs > 0 or not ast then return nil end
    local m: Model = {
       tokens = tokens, at = syntax.index(tokens), ending_at = {}, block_of = {}, stmt_of = {},
@@ -307,7 +307,7 @@ function breakpoints.place(text: string, path: string, lines: {integer}, env?: t
       m.ending_at[tk.y] = m.ending_at[tk.y] or {}
       m.ending_at[tk.y][last_x] = m.ending_at[tk.y][last_x] or i
    end
-   build_block(m, ast as Node, true, 1, line_count(text))
+   build_block(m, ast, true, 1, line_count(text))
 
    local targets: {breakpoints.Target} = {}
    for k, line in ipairs(lines) do targets[k] = place(m, line) end

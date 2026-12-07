@@ -23,6 +23,13 @@ data class HostEndpoint(
     /** Null leaves emmylua_dap to its own working directory. */
     val sourceRoot: String? = null,
 ) {
+    /** Why a session can't start here; null when it can. */
+    fun problem(): String? = when {
+        port !in 1..MAX_PORT -> "Port must be between 1 and $MAX_PORT"
+        sourceRoot != null && !Path.of(sourceRoot).isDirectory() -> "Source root $sourceRoot is not a folder"
+        else -> null
+    }
+
     companion object {
         /**
          * An address, never "localhost": emmylua_dap turns that into [::1], while a host's
@@ -32,6 +39,8 @@ data class HostEndpoint(
 
         /** emmy_core's usual port, the EmmyLua plugins' default. */
         const val DEFAULT_PORT = 9966
+
+        private const val MAX_PORT = 65535
     }
 }
 
@@ -85,13 +94,6 @@ class TealDebugConfiguration(project: Project, factory: ConfigurationFactory, na
     override fun getConfigurationEditor(): SettingsEditor<out RunConfiguration> = TealDebugSettingsEditor()
 
     override fun checkConfiguration() {
-        val endpoint = options.endpoint()
-        if (endpoint.port !in 1..MAX_PORT) throw RuntimeConfigurationError("Port must be between 1 and $MAX_PORT")
-        val root = endpoint.sourceRoot
-        if (root != null && !Path.of(root).isDirectory()) throw RuntimeConfigurationError("Source root $root is not a folder")
-    }
-
-    private companion object {
-        const val MAX_PORT = 65535
+        options.endpoint().problem()?.let { throw RuntimeConfigurationError(it) }
     }
 }

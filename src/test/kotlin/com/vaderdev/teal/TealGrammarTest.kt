@@ -12,8 +12,8 @@ import java.util.ArrayDeque
 /**
  * Runs the bundled grammar through the TextMate plugin's own lexer and checks
  * the scope each identifier gets. IntelliJ colors a TextMate token by scope
- * prefix only (`entity.name.function` → function declaration, `entity.name` →
- * class name, `support.type` → predefined symbol, `variable.parameter` →
+ * prefix only (`entity.name.function` -> function declaration, `entity.name` ->
+ * class name, `support.type` -> predefined symbol, `variable.parameter` ->
  * parameter...), so the scope is what decides the color.
  */
 class TealGrammarTest {

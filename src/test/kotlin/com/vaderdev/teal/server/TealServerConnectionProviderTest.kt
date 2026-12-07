@@ -1,7 +1,6 @@
 package com.vaderdev.teal.server
 
 import com.google.gson.JsonParser
-import com.vaderdev.teal.TealLuaRuntime
 import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.MessageActionItem
 import org.eclipse.lsp4j.MessageParams
@@ -13,7 +12,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
@@ -32,14 +30,14 @@ class TealServerConnectionProviderTest {
     @TempDir
     lateinit var project: File
 
+    private fun startServer(): TealServerConnectionProvider {
+        val runtime = luaRuntime()
+        return TealServerConnectionProvider(runtime.lua, runtime.environment, project.absolutePath).apply { start() }
+    }
+
     @Test
     fun `starts the bundled server with the resolved runtime and cleans up on stop`() {
-        val result = TealLuaRuntime.resolve()
-        assumeTrue(result is TealLuaRuntime.Result.Found, "no usable lua here ($result); skipping")
-        val runtime = (result as TealLuaRuntime.Result.Found).runtime
-
-        val provider = TealServerConnectionProvider(runtime.lua, runtime.environment, project.absolutePath)
-        provider.start()
+        val provider = startServer()
         try {
             assertTrue(provider.isAlive)
             val scriptDir = File(provider.commandLine.parametersList.list.single()).parentFile
@@ -59,12 +57,7 @@ class TealServerConnectionProviderTest {
 
     @Test
     fun `the plugin's server interface reaches teal-breakpointLines`() {
-        val result = TealLuaRuntime.resolve()
-        assumeTrue(result is TealLuaRuntime.Result.Found, "no usable lua here ($result); skipping")
-        val runtime = (result as TealLuaRuntime.Result.Found).runtime
-
-        val provider = TealServerConnectionProvider(runtime.lua, runtime.environment, project.absolutePath)
-        provider.start()
+        val provider = startServer()
         try {
             // How LSP4IJ builds its proxy from TealLanguageServerFactory.getServerInterface()
             val launcher = LSPLauncher.Builder<TealLanguageServer>()

@@ -12,7 +12,7 @@ import java.io.File
  */
 internal object TealLuaMessages {
 
-    const val SETTINGS_LOCATION = "Settings | Languages & Frameworks | Teal"
+    private const val SETTINGS_LOCATION = "Settings | Languages & Frameworks | Teal"
 
     fun title(failed: Result.Failed): String = when (failed) {
         is Result.LuaMissing -> "Lua not found"

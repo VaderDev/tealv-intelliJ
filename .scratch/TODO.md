@@ -5,8 +5,9 @@ Where the work stands and what comes next. Updated at the end of every session t
 Last updated: 2026-12-07 (ticket 06, second round committed: open documents are the source of their modules,
 the plugin sends `teal/settle` 500 ms after typing pauses (at most every 5 s while it doesn't) and keeps `.tl`
 files no editor shows saved; IDE check pending.
-`./gradlew runClion` added, uncommitted: sandboxed CLion, not yet run by the user on Windows. Debugger attach retry
-is the high priority; otherwise base functionality over extras such as formatting).
+`./gradlew runClion` committed: sandboxed CLion, not yet run by the user on Windows. Codebase simplification pass
+committed ("Parse copies of the tokens..."), 168 tests green on Linux; its `TealLuaRuntime` probe change is unchecked on macOS/Windows.
+Debugger attach retry is the high priority; otherwise base functionality over extras such as formatting).
 
 ## Next step
 
@@ -139,6 +140,15 @@ Then the queue as agreed before:
   and server test failures carry the server's stderr.
 
 ## Done
+
+Simplification pass (on `main`, unreleased, 2026-12-07), 168 tests green on Linux:
+
+- `syntax.parse` parses a copy of the tokens: tl's parser inserts tokens (`;` before a line opening with `(`,
+  error-recovery closers), and check_in, semantic and table_keys used to grow the shared `check.tokens` with
+  every parse. `.lua` now parses as Lua everywhere; a parser crash is a parse error at 1:1.
+- Plugin: `PluginResources` for jar extraction, `TealLuaRuntime` probes via `CapturingProcessHandler`
+  (macOS login-shell and Windows lookup unchecked by the user), `HostEndpoint.problem()`, shared `luaRuntime()`
+  in tests. Left alone on purpose: CompileTeal's login-shell/PATH lookup (build script can't use plugin classes).
 
 Released in 0.9.1 (on `main`, 2026-12-06), tests green on Linux; Windows and the IDE not checked yet:
 

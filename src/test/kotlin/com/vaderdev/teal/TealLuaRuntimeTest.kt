@@ -68,6 +68,18 @@ class TealLuaRuntimeTest {
         assertTrue(TealLuaRuntime.probe(missing, emptyMap(), server) is Failure.NotRunnable)
     }
 
+    @Test
+    fun `the probe ends with the interpreter, not with a background child still holding stdout`() {
+        assumeFalse(SystemInfo.isWindows, "the fake interpreter is a shell script")
+        val lua = script("lua", "sleep 30 &\necho 'Lua 5.4; tl 0.24.8 (bundled)'")
+
+        val started = System.nanoTime()
+        val probed = TealLuaRuntime.probe(lua, emptyMap(), File(tmp, "server.lua"))
+
+        assertEquals(Runtime(lua, emptyMap(), "Lua 5.4; tl 0.24.8 (bundled)"), probed)
+        assertTrue(System.nanoTime() - started < 5_000_000_000L, "waited for the background child")
+    }
+
     private fun script(name: String, body: String): String =
         File(tmp, name).apply {
             writeText("#!/bin/sh\n$body\n")

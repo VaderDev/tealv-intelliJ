@@ -2,7 +2,6 @@ package com.vaderdev.teal.server
 
 import com.vaderdev.teal.TealLuaRuntime
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
@@ -36,10 +35,11 @@ class TealServerLuaTest {
     @Test
     fun `doc comments and their Doxygen markdown`() = runLuaTest("docs_test.lua")
 
+    @Test
+    fun `syntax module parses without touching the caller's tokens`() = runLuaTest("syntax_test.lua")
+
     private fun runLuaTest(name: String) {
-        val result = TealLuaRuntime.resolve()
-        assumeTrue(result is TealLuaRuntime.Result.Found, "no usable lua here ($result); skipping")
-        val runtime = (result as TealLuaRuntime.Result.Found).runtime
+        val runtime = luaRuntime()
 
         val scripts = File(tmp, "scripts")
         TealServerScripts.extractTo(scripts)

@@ -1,6 +1,5 @@
 package com.vaderdev.teal.debug
 
-import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.RunConfiguration
 import com.intellij.execution.configurations.RunConfigurationOptions
 import com.intellij.execution.executors.DefaultDebugExecutor
@@ -34,13 +33,11 @@ class TealDebugAdapterFactory : DebugAdapterDescriptorFactory() {
     /** Fetches emmylua_dap before a session when it is missing; LSP4IJ shows the progress in a console of its own. */
     private class Installer(serverDefinition: DebugAdapterServerDefinition?) : DebugAdapterServerInstallerBase(serverDefinition) {
 
-        override fun checkServerInstalled(indicator: ProgressIndicator): Boolean = adapter().installedExecutable() != null
+        override fun checkServerInstalled(indicator: ProgressIndicator): Boolean = EmmyLuaDap.required().installedExecutable() != null
 
         override fun install(indicator: ProgressIndicator) {
-            adapter().install(indicator)
+            EmmyLuaDap.required().install(indicator)
         }
-
-        private fun adapter(): EmmyLuaDap = EmmyLuaDap.forPlatform() ?: throw ExecutionException(EmmyLuaDap.unsupported())
     }
 
     companion object {

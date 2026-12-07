@@ -1,13 +1,13 @@
 package com.vaderdev.teal
 
 import com.intellij.execution.configurations.GeneralCommandLine
+import com.intellij.execution.configurations.GeneralCommandLine.ParentEnvironmentType
+import com.intellij.execution.process.CapturingProcessHandler
+import com.intellij.execution.process.ProcessOutput
 import com.intellij.openapi.util.SystemInfo
 import com.vaderdev.teal.server.TealServerScripts
 import java.io.File
-import java.io.InputStream
 import java.nio.file.Files
-import java.util.concurrent.FutureTask
-import java.util.concurrent.TimeUnit
 
 /**
  * How to run the Teal server: a Lua interpreter that passes the server's own `--check`, plus the
@@ -53,7 +53,7 @@ object TealLuaRuntime {
         data class Unusable(val failures: List<Failure>) : Failed
     }
 
-    private const val PROBE_TIMEOUT_SECONDS = 10L
+    private const val PROBE_TIMEOUT_SECONDS = 10
 
     private data class Cached(val lua: String, val tl: TlLibrary, val runtime: Runtime)
 
@@ -93,15 +93,12 @@ object TealLuaRuntime {
 
     /** Runs [server] with `--check` on [lua]: it loads tl and every module as a real start would. */
     internal fun probe(lua: String, environment: Map<String, String>, server: File): Probe {
-        val process = try {
-            GeneralCommandLine(lua, server.absolutePath, "--check")
-                .withEnvironment(environment)
-                .createProcess()
+        val output = try {
+            run(GeneralCommandLine(lua, server.absolutePath, "--check").withEnvironment(environment))
         } catch (e: Exception) {
             return Failure.NotRunnable(lua, e.message ?: e.toString())
         }
-        val output = capture(process)
-            ?: return Failure.NotRunnable(lua, "no answer within $PROBE_TIMEOUT_SECONDS s")
+        if (output.isTimeout) return Failure.NotRunnable(lua, "no answer within $PROBE_TIMEOUT_SECONDS s")
         if (output.exitCode != 0) {
             return Failure.CheckFailed(lua, errorLine(output.stderr, lua) ?: "exit code ${output.exitCode}")
         }
@@ -123,40 +120,21 @@ object TealLuaRuntime {
     // LUA_PATH, LUA_CPATH and their versioned forms (LUA_PATH_5_4, ...) come from here, and PATH.
     private fun loginShellEnvironment(): Map<String, String>? {
         val shell = System.getenv("SHELL")?.takeIf { it.isNotBlank() } ?: "/bin/zsh"
-        val process = try {
-            ProcessBuilder(shell, "-lc", "env").start()
+        // The IDE's own environment, not the platform's copy of a login shell's (macOS)
+        val commandLine = GeneralCommandLine(shell, "-lc", "env").withParentEnvironmentType(ParentEnvironmentType.SYSTEM)
+        val output = try {
+            run(commandLine)
         } catch (e: Exception) {
             return null
         }
-        val output = capture(process)?.takeIf { it.exitCode == 0 } ?: return null
+        if (output.isTimeout || output.exitCode != 0) return null
         return output.stdout.lineSequence()
             .filter { '=' in it }
             .associate { it.substringBefore('=') to it.substringAfter('=') }
     }
 
-    private class Output(val exitCode: Int, val stdout: String, val stderr: String)
-
-    // Both streams drain on their own threads: a child blocked on a full stderr pipe never exits.
-    // The reads are bounded too, since a background job started by a shell rc can hold stdout open.
-    private fun capture(process: Process): Output? {
-        val stdout = drain(process.inputStream)
-        val stderr = drain(process.errorStream)
-        if (!process.waitFor(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-            process.destroyForcibly()
-            return null
-        }
-        return try {
-            Output(
-                process.exitValue(),
-                stdout.get(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS),
-                stderr.get(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS),
-            )
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    private fun drain(stream: InputStream): FutureTask<String> =
-        FutureTask { stream.bufferedReader().use { it.readText() } }
-            .also { Thread(it, "Teal Lua probe").apply { isDaemon = true }.start() }
+    // Reads both streams while the child runs (a full stderr pipe would block it), and stops at
+    // its exit even when a background job started by a shell rc still holds stdout open.
+    private fun run(commandLine: GeneralCommandLine): ProcessOutput =
+        CapturingProcessHandler(commandLine.withCharset(Charsets.UTF_8)).runProcess(PROBE_TIMEOUT_SECONDS * 1000)
 }

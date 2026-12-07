@@ -119,7 +119,7 @@ local function hover_text(workspace: Workspace, doc: Document, tr: TypeReport, n
    local t = lookup.resolve(tr, id) or shown
 
    local blocks: {string} = {}
-   if t.t == codes.FUNCTION or t.t == codes.POLY then
+   if lookup.is_function(t) then
       for _, fn in ipairs(variants(tr, t)) do
          blocks[#blocks + 1] = "function " .. (signature(workspace, doc, tr, name, fn, method_access))
       end
@@ -147,13 +147,18 @@ end
 
 -- Handlers --------------------------------------------------------------------
 
+-- nil before the first check, or when lexing failed.
+local function tokens_of(doc: Document): {Token}
+   return doc.check and doc.check.tokens
+end
+
 local function identifier_at(doc: Document, position: lsp.Position): {Token}, integer
-   local check = doc.check
-   if not check or not check.tokens then return nil end
+   local tokens = tokens_of(doc)
+   if not tokens then return nil end
    local y, x = tl_pos(position)
-   local i = lookup.token_at(check.tokens, y, x)
-   if not i or check.tokens[i].kind ~= "identifier" then return nil end
-   return check.tokens, i
+   local i = lookup.token_at(tokens, y, x)
+   if not i or tokens[i].kind ~= "identifier" then return nil end
+   return tokens, i
 end
 
 -- Where a symbol was declared: an absolute path and tl position. The file
@@ -311,14 +316,14 @@ function features.hover(workspace: Workspace, doc: Document, position: lsp.Posit
 end
 
 function features.definition(workspace: Workspace, doc: Document, position: lsp.Position): lsp.Location
-   local check = doc.check
-   if not check or not check.tokens then return nil end
+   local all = tokens_of(doc)
+   if not all then return nil end
 
    -- A require's string literal, quotes included: the top of the required
    -- module's file (ticket 05).
    local y, x = tl_pos(position)
-   local at = lookup.token_at(check.tokens, y, x)
-   local module = at and requires.module_at(check.tokens, at)
+   local at = lookup.token_at(all, y, x)
+   local module = at and requires.module_at(all, at)
    if module then
       local file = requires.resolve(module)
       return file and workspace:location(file, 1, 1, doc)
@@ -575,14 +580,12 @@ end
 local function completion_item(tr: TypeReport, name: string, id: integer, method_call: boolean, in_scope: boolean, declared: Site): lsp.CompletionItem
    local t = lookup.resolve(tr, id)
    local kind = in_scope and KIND.variable or KIND.field
-   if t then
-      if t.t == codes.FUNCTION or t.t == codes.POLY then
-         kind = method_call and KIND.method or KIND["function"]
-      elseif t.t == codes.RECORD or t.t == codes.INTERFACE then
-         kind = in_scope and KIND.module or KIND.class
-      elseif t.t == codes.ENUM then
-         kind = KIND.enum
-      end
+   if lookup.is_function(t) then
+      kind = method_call and KIND.method or KIND["function"]
+   elseif t and (t.t == codes.RECORD or t.t == codes.INTERFACE) then
+      kind = in_scope and KIND.module or KIND.class
+   elseif t and t.t == codes.ENUM then
+      kind = KIND.enum
    end
    local data: lsp.CompletionData
    if declared and declared.own then data = { path = declared.path, line = declared.y } end
@@ -590,9 +593,8 @@ local function completion_item(tr: TypeReport, name: string, id: integer, method
 end
 
 function features.completion(workspace: Workspace, doc: Document, position: lsp.Position): {lsp.CompletionItem}
-   local check = doc.check
-   if not check or not check.tokens then return nil end
-   local tokens = check.tokens
+   local tokens = tokens_of(doc)
+   if not tokens then return nil end
    local tr = workspace:type_report()
    local y, x = tl_pos(position)
 
@@ -616,7 +618,7 @@ function features.completion(workspace: Workspace, doc: Document, position: lsp.
       local method_call = op.tk == ":"
       for _, name in ipairs(sorted_keys(fields or {})) do
          local t = lookup.resolve(tr, fields[name])
-         if not method_call or (t and (t.t == codes.FUNCTION or t.t == codes.POLY)) then
+         if not method_call or lookup.is_function(t) then
             local declared = field_site(workspace, doc, tr, owner, name)
             items[#items + 1] = completion_item(tr, name, fields[name], method_call, false, declared)
          end
@@ -680,9 +682,8 @@ local function enclosing_call(tokens: {Token}, i: integer): integer, integer
 end
 
 function features.signature_help(workspace: Workspace, doc: Document, position: lsp.Position): lsp.SignatureHelp
-   local check = doc.check
-   if not check or not check.tokens then return nil end
-   local tokens = check.tokens
+   local tokens = tokens_of(doc)
+   if not tokens then return nil end
    local y, x = tl_pos(position)
 
    local callee, commas = enclosing_call(tokens, lookup.token_left_of(tokens, y, x))
@@ -690,7 +691,7 @@ function features.signature_help(workspace: Workspace, doc: Document, position: 
 
    local tr = workspace:type_report()
    local t = lookup.resolve(tr, lookup.type_at_token(tr, doc.path, tokens, callee))
-   if not t or (t.t ~= codes.FUNCTION and t.t ~= codes.POLY) then return nil end
+   if not lookup.is_function(t) then return nil end
 
    local method_call = tokens[callee - 1] and tokens[callee - 1].tk == ":"
    local signatures: {lsp.SignatureInformation} = json.array()

@@ -21,12 +21,10 @@ import org.eclipse.lsp4j.jsonrpc.Launcher
 import org.eclipse.lsp4j.jsonrpc.MessageConsumer
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutorService
 import java.util.function.UnaryOperator
-import kotlin.io.path.isDirectory
 
 /**
  * One debug session: emmylua_dap over stdio, told to connect to the host application's emmy_core.
@@ -43,19 +41,15 @@ class TealDebugAdapterDescriptor(
         (options as? TealDebugOptions)?.endpoint() ?: HostEndpoint(sourceRoot = environment.project.basePath)
 
     override fun startServer(): ProcessHandler {
-        val adapter = EmmyLuaDap.forPlatform() ?: throw ExecutionException(EmmyLuaDap.unsupported())
+        endpoint.problem()?.let { throw ExecutionException(it) }
+        val adapter = EmmyLuaDap.required()
         val executable = adapter.installedExecutable() ?: run {
             // Deleted since the installer checked; it checks once per IDE session unless reset
             serverDefinition?.serverInstaller?.reset()
             throw ExecutionException("emmylua_dap is missing from ${adapter.folder}; debug again to download it")
         }
-        val commandLine = GeneralCommandLine(executable.toString())
         // emmylua_dap tries a relative chunk name against its working directory first
-        endpoint.sourceRoot?.let { root ->
-            if (!Path.of(root).isDirectory()) throw ExecutionException("Source root $root is not a folder")
-            commandLine.withWorkDirectory(root)
-        }
-        return startServer(commandLine)
+        return startServer(GeneralCommandLine(executable.toString()).withWorkDirectory(endpoint.sourceRoot))
     }
 
     override fun getDapParameters(): Map<String, Any> = launchParameters(endpoint)

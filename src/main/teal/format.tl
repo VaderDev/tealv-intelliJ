@@ -397,24 +397,11 @@ local function apply(line: string, splices: {Splice}): string
    return table.concat(out)
 end
 
--- tl's parse tree, past any errors it recovered from. `.lua` paths parse
--- as Lua.
-local function parse(tokens: {tl.Token}, path: string): syntax.Node, {tl.Error}
-   local errs: {tl.Error} = {}
-   local is_lua = path:lower():sub(-4) == ".lua"
-   -- The parser inserts a `;` of its own before a line opening with `(`;
-   -- that token is in no text.
-   local parsed: {tl.Token} = {}
-   for i, tk in ipairs(tokens) do parsed[i] = tk end
-   local ast = tl.parse_program(parsed, errs, path, is_lua and "lua" or "tl")
-   return ast as syntax.Node, errs
-end
-
 -- `text` formatted, or nil when it doesn't parse.
 local function format_complete(text: string, path: string, indent: string): string
    local tokens = lex(text, path)
    if not tokens then return nil end
-   local ast, errs = parse(tokens, path)
+   local ast, errs = syntax.parse(tokens, path)
    if #errs > 0 or not ast then return nil end
    local ok, result = pcall(shape_of, tokens, ast)
    if not ok then return nil end
@@ -504,7 +491,7 @@ local function format_pieces(text: string, path: string, indent: string): string
    local tokens = tl.lex(text, path)
    local depths: {integer:integer} = {}
    local final_depth = 0
-   local ast = parse(tokens, path)
+   local ast = syntax.parse(tokens, path)
    local ok, result = pcall(shape_of, tokens, ast)
    if ast and ok then depths, final_depth = depths_of(tokens, result as Shape) end
 

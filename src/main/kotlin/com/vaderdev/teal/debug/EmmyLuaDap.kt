@@ -1,5 +1,6 @@
 package com.vaderdev.teal.debug
 
+import com.intellij.execution.ExecutionException
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.util.system.CpuArch
 import com.vaderdev.teal.download.Platform
@@ -72,6 +73,9 @@ class EmmyLuaDap private constructor(
 
         fun forPlatform(platform: Platform = Platform.current, cache: ToolCache = ToolCache.default): EmmyLuaDap? =
             builds[platform]?.let { EmmyLuaDap(platform, it, cache) }
+
+        /** The adapter for this IDE's platform; fails the session where there is no build. */
+        fun required(): EmmyLuaDap = forPlatform() ?: throw ExecutionException(unsupported())
 
         /** Why [forPlatform] gave null, for an error message. */
         fun unsupported(platform: Platform = Platform.current): String =

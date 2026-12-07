@@ -14,6 +14,7 @@ local tl = require("tl")
 local json = require("json")
 local lsp = require("lsp")
 local lookup = require("lookup")
+local syntax = require("syntax")
 local type Workspace = require("workspace")
 
 local type Token = tl.Token
@@ -89,10 +90,8 @@ end
 local function node_kinds(tokens: {Token}, path: string): {integer:{integer:Kinds}}
    local at: {integer:{integer:Kinds}} = {}
    local seen: {any:boolean} = {}
-   local ok, ast = pcall(tl.parse_program, tokens, {}, path)
-   -- On failure, pcall's second value is the error, not a Node.
-   local root = ast as any
-   if not ok or not root is {any:any} then return at end
+   local root = syntax.parse(tokens, path)
+   if not root then return at end
    local function visit(node: {any:any})
       seen[node] = true
       local n = node as NodeView
@@ -114,9 +113,7 @@ end
 
 local NONE: Kinds = {}
 
-local function is_function(t: TypeInfo): boolean
-   return t ~= nil and (t.t == codes.FUNCTION or t.t == codes.POLY)
-end
+local is_function = lookup.is_function
 
 -- tl's own declaration files; the prelude holds `metatable<T>`.
 local STDLIB_FILES: {string:boolean} = { ["stdlib.d.tl"] = true, ["prelude.d.tl"] = true }

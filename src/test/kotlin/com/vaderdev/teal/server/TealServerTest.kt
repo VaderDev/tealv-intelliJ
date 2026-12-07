@@ -9,7 +9,6 @@ import com.vaderdev.teal.TealLuaRuntime
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
@@ -1786,11 +1785,5 @@ class TealServerTest {
     private val bundledTlVersion: String by lazy {
         val pin = javaClass.getResource("/teal-server/tl_pin.lua")!!.readText()
         Regex(""""([^"]+)"""").find(pin)!!.groupValues[1]
-    }
-
-    private fun luaRuntime(): TealLuaRuntime.Runtime {
-        val result = TealLuaRuntime.resolve()
-        assumeTrue(result is TealLuaRuntime.Result.Found, "no usable lua here ($result); skipping")
-        return (result as TealLuaRuntime.Result.Found).runtime
     }
 }

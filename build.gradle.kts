@@ -181,7 +181,7 @@ abstract class CompileTeal @Inject constructor(private val exec: ExecOperations)
     private fun loginShellEnvironment(): Map<String, String>? {
         val shell = System.getenv("SHELL")?.takeIf { it.isNotBlank() } ?: "/bin/zsh"
         return try {
-            val process = ProcessBuilder(shell, "-lc", "env").redirectErrorStream(false).start()
+            val process = ProcessBuilder(shell, "-lc", "env").redirectError(ProcessBuilder.Redirect.DISCARD).start()
             val output = process.inputStream.bufferedReader().readText()
             if (!process.waitFor(10, TimeUnit.SECONDS) || process.exitValue() != 0) return null
             output.lineSequence().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
@@ -298,11 +298,4 @@ tasks.buildSearchableOptions {
 
 kotlin {
     jvmToolchain(17)
-}
-
-tasks {
-    withType<JavaCompile> {
-        sourceCompatibility = "17"
-        targetCompatibility = "17"
-    }
 }

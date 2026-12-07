@@ -1,5 +1,6 @@
 package com.vaderdev.teal.server
 
+import com.vaderdev.teal.PluginResources
 import java.io.File
 
 /**
@@ -9,23 +10,15 @@ import java.io.File
  * plugin jar, so [extractTo] copies them into a real directory first.
  */
 object TealServerScripts {
-    private const val RESOURCE_DIR = "/teal-server"
-
-    // A directory inside a jar can't be enumerated portably, so the build
-    // writes the list of files to files.txt, as "/"-separated relative paths.
-    private fun files(): List<String> =
-        resource("files.txt").bufferedReader().use { it.readLines() }.filter { it.isNotBlank() }
-
-    private fun resource(name: String) =
-        TealServerScripts::class.java.getResourceAsStream("$RESOURCE_DIR/$name")
-            ?: error("missing server resource $RESOURCE_DIR/$name")
+    private const val RESOURCE_DIR = "teal-server"
 
     /** Copies every server file into [dir] and returns the entry point, `server.lua`. */
     fun extractTo(dir: File): File {
-        for (name in files()) {
-            val target = File(dir, name).apply { parentFile.mkdirs() }
-            resource(name).use { input -> target.outputStream().use { input.copyTo(it) } }
-        }
+        // A directory inside a jar can't be enumerated portably, so the build lists its files,
+        // "/"-separated relative paths, in files.txt
+        val files = PluginResources.open("$RESOURCE_DIR/files.txt").bufferedReader().use { it.readLines() }
+            .filter { it.isNotBlank() }
+        PluginResources.extract(RESOURCE_DIR, files, dir.toPath())
         return File(dir, "server.lua")
     }
 }

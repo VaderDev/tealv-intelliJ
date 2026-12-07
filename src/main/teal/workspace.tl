@@ -23,6 +23,7 @@ local paths = require("paths")
 local uri = require("uri")
 local lsp = require("lsp")
 local requires = require("requires")
+local syntax = require("syntax")
 
 local type Token = tl.Token
 
@@ -245,10 +246,11 @@ local function check_in(env: tl.Env, doc: Workspace.Document): Workspace.Check
    doc.check = out
    if #out.lex_errors > 0 then return out end
 
-   local ast = tl.parse_program(tokens, out.parse_errors, doc.path)
-   local lax = doc.path:sub(-4) == ".lua"
-   local opts: tl.CheckOptions = { feat_lax = lax and "on" or "off", feat_arity = "on" }
-   local ok, result = pcall(tl.check, ast, doc.path, opts, env)
+   local ast, parse_errors = syntax.parse(tokens, doc.path)
+   out.parse_errors = parse_errors
+   if not ast then return out end
+   local opts: tl.CheckOptions = { feat_lax = syntax.is_lua(doc.path) and "on" or "off", feat_arity = "on" }
+   local ok, result = pcall(tl.check, ast as tl.Node, doc.path, opts, env)
    if ok then
       out.result = result as tl.Result
    elseif #out.parse_errors == 0 then

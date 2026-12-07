@@ -19,26 +19,33 @@ local type TypeReport = tl.TypeReport
 local type TypeInfo = tl.TypeInfo
 
 local record lookup
-   by_pos: function(tr: TypeReport, path: string, y: integer, x: integer): integer
 end
 
 local function before(ay: integer, ax: integer, by: integer, bx: integer): boolean
    return ay < by or (ay == by and ax < bx)
 end
 
--- Index of the last token starting at or before y:x (binary search), or 0.
-local function last_starting_at_or_before(tokens: {Token}, y: integer, x: integer): integer
-   local lo, hi, found = 1, #tokens, 0
+-- Index of the last element of `list`, in position order, starting at or
+-- before y:x (binary search), or 0. `pos` reads an element's y, x.
+local function last_at_or_before<T>(list: {T}, y: integer, x: integer, pos: function(T): integer, integer): integer
+   local lo, hi, found = 1, #list, 0
    while lo <= hi do
       local mid = math.floor((lo + hi) / 2)
-      local tk = tokens[mid]
-      if before(y, x, tk.y, tk.x) then
+      if before(y, x, pos(list[mid])) then
          hi = mid - 1
       else
          found, lo = mid, mid + 1
       end
    end
    return found
+end
+
+local function token_pos(tk: Token): integer, integer
+   return tk.y, tk.x
+end
+
+local function last_starting_at_or_before(tokens: {Token}, y: integer, x: integer): integer
+   return last_at_or_before(tokens, y, x, token_pos)
 end
 
 -- Index of the token covering y:x, or nil.
@@ -89,32 +96,32 @@ function lookup.resolve(tr: TypeReport, id: integer): TypeInfo
    return t
 end
 
--- The string library's type, whose fields are the methods of every string.
-function lookup.string_library(tr: TypeReport): TypeInfo
-   return tr.types[tr.globals["string"]]
+-- True for a function type, overloaded ones (`poly`) included.
+function lookup.is_function(t: TypeInfo): boolean
+   return t ~= nil and (t.t == tl.typecodes.FUNCTION or t.t == tl.typecodes.POLY)
 end
 
 -- Fields of a value's type: its record/interface fields, or the string
--- library for strings. Returns a name -> type id table, or nil.
+-- library's (the methods of every string) for strings. Returns a name ->
+-- type id table, or nil.
 function lookup.fields_of(tr: TypeReport, id: integer): {string:integer}
    local t = lookup.resolve(tr, id)
    if not t then return nil end
    -- tl.typecodes gives STRING and EMPTY_TABLE the same code; only a string
    -- is also named "string".
    if t.t == tl.typecodes.STRING and t.str == "string" then
-      local lib = lookup.string_library(tr)
+      local lib = tr.types[tr.globals["string"]]
       return lib and lib.fields
    end
    return t.fields
 end
 
 -- tl's type id for the expression or type annotation starting at y:x, or nil.
-local function by_pos(tr: TypeReport, path: string, y: integer, x: integer): integer
+function lookup.by_pos(tr: TypeReport, path: string, y: integer, x: integer): integer
    local file = tr.by_pos[path]
    local line = file and file[y]
    return line and line[x]
 end
-lookup.by_pos = by_pos
 
 -- Names of the dotted chain ending at token i (`a.b:c` -> {"a", "b", "c"}),
 -- or nil if the chain starts with something other than a name (a call
@@ -151,9 +158,9 @@ function lookup.type_at_token(tr: TypeReport, path: string, tokens: {Token}, i: 
    local op = tokens[i - 1]
    local id: integer
    if lookup.is_member_op(tokens, i - 1) then
-      id = by_pos(tr, path, op.y, op.x)
+      id = lookup.by_pos(tr, path, op.y, op.x)
    else
-      id = by_pos(tr, path, tk.y, tk.x)
+      id = lookup.by_pos(tr, path, tk.y, tk.x)
       -- A qualified type name (`love.graphics.Image`) is recorded whole at
       -- its first name. That is the chain's type, not this name's.
       local t = id and tr.types[id]
@@ -171,13 +178,7 @@ local function each_visible(tr: TypeReport, path: string, y: integer, x: integer
    local symbols = tr.symbols_by_file[path]
    if not symbols then return end
 
-   local lo, hi, n = 1, #symbols, 0
-   while lo <= hi do
-      local mid = math.floor((lo + hi) / 2)
-      local s = symbols[mid]
-      if before(y, x, s[1], s[2]) then hi = mid - 1 else n, lo = mid, mid + 1 end
-   end
-
+   local n = last_at_or_before(symbols, y, x, function(s: TypeReport.Symbol): integer, integer return s[1], s[2] end)
    while n >= 1 do
       local s = symbols[n]
       if s[3] == "@{" then
