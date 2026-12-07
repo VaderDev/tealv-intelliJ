@@ -10,7 +10,8 @@
     completion with doc comments, go-to-definition (including from a <code>require</code> string to the module's file),
     type definition, signature help, highlight usages, Find Usages and rename across the project, Go to Implementation
     from a record field to its method bodies, a quick fix that adds the missing <code>require</code> for an unknown
-    global type, and Reformat Code, with the same indentation while typing.</p>
+    global type, and Reformat Code, with the same indentation while typing and a block's missing <code>end</code> added on
+    Enter.</p>
     <p>Debugging: a Teal run configuration attaches to a host application running Teal and Lua under emmy_core, waiting
     for it to start if need be, with breakpoints in <code>.tl</code> and <code>.lua</code> files. The debug adapter,
     <a href="https://github.com/EmmyLuaLs/emmylua_dap">emmylua_dap</a>, is downloaded on first use.</p>
