@@ -76,6 +76,10 @@ Type errors and warnings in the server fail the build. `./gradlew compileTeal` c
 ./gradlew runIde
 ```
 
+`runIde` opens IntelliJ IDEA Community. `./gradlew runClion` opens CLion instead: version `clionVersion` from `gradle.properties`, downloaded on the first run, or an installed CLion when `tealClionPath` in `~/.gradle/gradle.properties` names its folder (`tealClionPath=C:/Program Files/JetBrains/CLion 2026.3`).
+
+Either IDE reloads the plugin without a restart: keep it open, rebuild its sandbox (`./gradlew prepareSandbox` for `runIde`, `./gradlew prepareSandbox_runClion` for `runClion`), then switch back to the IDE window.
+
 ## Licenses
 
 MIT, see [LICENSE](LICENSE), which also lists the vendored third-party files: the TextMate grammar and icon from vscode-teal, and `tl` ([third_party/tl/](third_party/tl/), MIT, bundled with the plugin). emmylua_dap (MIT) is not part of the plugin; it is downloaded on first Debug.

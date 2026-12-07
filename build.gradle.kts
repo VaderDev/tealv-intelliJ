@@ -1,3 +1,4 @@
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -23,10 +24,12 @@ repositories {
     }
 }
 
+val lsp4ij = providers.gradleProperty("lsp4ijVersion").map { "com.redhat.devtools.lsp4ij:$it" }
+
 dependencies {
     intellijPlatform {
         create(providers.gradleProperty("platformType"), providers.gradleProperty("platformVersion"))
-        plugin(providers.gradleProperty("lsp4ijVersion").map { "com.redhat.devtools.lsp4ij:$it" })
+        plugin(lsp4ij)
         bundledPlugin("org.jetbrains.plugins.textmate")
     }
 
@@ -267,6 +270,22 @@ intellijPlatform {
                 <li>0.1.0: Initial release &mdash; syntax highlighting, inline diagnostics, hover, and go-to-definition for .tl files, plus a distinct file icon in the project tree.</li>
             </ul>
         """.trimIndent()
+    }
+}
+
+// A sandboxed CLion beside the IntelliJ Community of runIde: either the installed one at tealClionPath
+// (set it in ~/.gradle/gradle.properties, nothing to download) or clionVersion, downloaded once.
+intellijPlatformTesting.runIde.register("runClion") {
+    val installed = providers.gradleProperty("tealClionPath")
+    if (installed.isPresent) {
+        localPath = file(installed.get())
+    } else {
+        type = IntelliJPlatformType.CLion
+        version = providers.gradleProperty("clionVersion")
+    }
+    // A custom run task doesn't inherit the project's plugin dependencies.
+    plugins {
+        plugin(lsp4ij)
     }
 }
 
