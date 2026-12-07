@@ -19,6 +19,15 @@ function paths.native(p: string): string
    return p
 end
 
+-- A directory without trailing separators: "/p/" -> "/p", "C:\p\" -> "C:\p".
+-- A filesystem root keeps its own ("/", "C:\"). LSP4IJ ends every directory
+-- URI with "/", and `dir .. SEP .. name` must not double it.
+function paths.directory(p: string): string
+   local trimmed = p:gsub("[/\\]+$", "")
+   if trimmed == "" or trimmed:match("^%a:$") then return trimmed .. paths.SEP end
+   return trimmed
+end
+
 -- `b` under `a`, unless `b` is absolute. Config entries are written with "/"
 -- ("build/out") and come back native.
 function paths.join(a: string, b: string): string

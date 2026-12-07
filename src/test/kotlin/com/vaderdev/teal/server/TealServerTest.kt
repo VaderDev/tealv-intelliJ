@@ -73,7 +73,8 @@ class TealServerTest {
 
         val response = request("initialize", mapOf(
             "processId" to null,
-            "rootUri" to fileUri(projectRoot),
+            // As LSP4IJ sends it: a directory URI ends in "/".
+            "rootUri" to fileUri(projectRoot) + "/",
             "capabilities" to emptyMap<String, Any>(),
         ))
         notify("initialized", emptyMap<String, Any>())
@@ -207,6 +208,17 @@ class TealServerTest {
         val errors = diagnosticsFor(uri)
         assertEquals(1, errors.size(), "expected the saved dependency's new type to break main.tl, got $errors")
         assertTrue(errors[0].asJsonObject.get("message").asString.contains("got string"))
+    }
+
+    @Test
+    fun `saving a new module re-checks the files that could not find it`() {
+        start()
+        val uri = open("main.tl", MAIN_USING_DEP)
+        assertTrue(diagnosticsFor(uri).toString().contains("module not found"))
+
+        writeDependency(returning = "integer")
+        notify("textDocument/didSave", mapOf("textDocument" to mapOf("uri" to fileUri(File(projectRoot, "dep.tl")))))
+        assertEquals(0, diagnosticsFor(uri).size())
     }
 
     @Test

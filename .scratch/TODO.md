@@ -2,9 +2,10 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-07 (rename, highlight usages and the grammar bracket fix committed, IDE check taken as
-passed until the user reports; debugger attach retry is the high priority; otherwise base functionality over
-extras such as formatting and docs).
+Last updated: 2026-12-07 (rename fixed for the IDE's root URI and saves rebuild less, committed, IDE check
+taken as passed until the user reports; docs brought up to date since the fork: README with Debugging section, plugin.xml
+description, LICENSE notices, CLAUDE.md layout, docs/agents, glossary, stale ticket and spec statuses; debugger
+attach retry is the high priority; otherwise base functionality over extras such as formatting).
 
 ## Next step
 
@@ -31,6 +32,12 @@ Base functionality first (user, 2026-12-06), in this order:
    feature: brackets shared a token with the arguments and IntelliJ's TextMate brace matcher painted the
    whole token; fixed in the vendored grammar (`TealGrammarTest` pins it). The later changes are taken as
    passed until the user reports a problem.
+   **Fixed after the user's report (committed):** non-local rename refused, or missed closed files, in the
+   IDE: LSP4IJ sends the root URI with a trailing "/", so `Workspace:contains` rejected every file (and module
+   paths had doubled separators, breaking cross-file matches). `paths.directory` trims it; the test harness now
+   sends the root as LSP4IJ does (22 server tests failed with it before the fix). Re-check after a rename was
+   slow: every save rebuilt the env; now only a save that changes a loaded module does (ADR 0001 sixth
+   amendment), two saves 1.67 s -> 0.77 s here.
 3. **Document symbols** (`textDocument/documentSymbol`): Structure view, breadcrumbs, File Structure
    popup (Ctrl+F12), all empty for `.tl` today. Records (nested), enums, interfaces, functions, methods,
    top-level locals; names and positions are in tl's type report / `symbols_by_file`.
@@ -56,7 +63,7 @@ Then the queue as agreed before:
    (unreleased); **debugging works in CLion** (user, 2026-12-06; edge-case results on ticket 04). **09** done
    (committed on `main`, unreleased): breakpoints on lines that never run move, per the server's
    `teal/breakpointLines`; user checked it in CLion and on Windows.
-   Next: 07 (readable attach errors), 05 (docs), 06 (wait for the host's port, for compound configurations). Teal-only debugging (plain `lua`, plugin-provided emmy_core) comes
+   **05** (docs) done 2026-12-07: README Debugging section. Next: 07 (readable attach errors), 06 (wait for the host's port, for compound configurations). Teal-only debugging (plain `lua`, plugin-provided emmy_core) comes
    after; notes in the map.
 8. **Formatting `.tl`** done (committed on `main`, unreleased): Reformat Code (file, selection) from the
    server's `format.tl`; rules in `.scratch/formatting/spec.md`. User tested the first round in the IDE; the
@@ -87,11 +94,12 @@ Then the queue as agreed before:
 
 ## Known gaps (decided to leave for now)
 
-- Next version bump: the README feature line and plugin.xml `<description>` don't list doc comments,
-  formatting, rename or highlight usages yet.
 - Rename has no conflict check (a new name may shadow or be shadowed). Highlight usages counts the
   first name of `a, b = 1, 2` as a read.
-- Stale ticket statuses: `.scratch/teal-plugin` 04, 05, 09 say ready-for-agent but are done.
+- Missing-require quick fix (offered to extend on 2026-12-07, no answer yet): only `unknown type X` gets it.
+  `unknown variable: Player` (a global record used as a value, `Player.new()`) gets nothing, and the scan finds
+  only `global record|enum|interface|type`, not `global function` or global variables. Qualified
+  `unknown type shop.Player` doesn't match either. Each request walks the project with `find`/`dir`, no index.
 
 - macOS: a `tl` from `luarocks --local` (LUA_PATH only in shell rc files) is not seen when the IDE
   starts from the Dock; the server quietly uses the bundled tl. Workaround: the "tl.lua file" setting.

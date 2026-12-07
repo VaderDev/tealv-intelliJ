@@ -26,3 +26,7 @@ eq("native path to uri", "file:///C:/Users/a%20b/x.tl", uri.from_path("C:\\Users
 eq("config entry joins natively", "C:\\p\\build\\gen", paths.join("C:\\p", "build/gen"))
 eq("absolute drive entry kept", "D:\\x", paths.join("C:\\p", "D:/x"))
 eq("rooted entry kept", "\\x", paths.join("C:\\p", "/x"))
+-- LSP4IJ sends the project root as "file:///C:/p/".
+eq("root uri loses its trailing slash", "C:\\p", paths.directory(uri.to_path("file:///C:/p/")))
+eq("drive root keeps its separator", "C:\\", paths.directory("C:\\"))
+eq("bare drive gets one", "C:\\", paths.directory("C:"))

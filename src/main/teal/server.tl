@@ -243,9 +243,8 @@ notifications["textDocument/didChange"] = function(params: any): any
    end
 end
 
-notifications["textDocument/didSave"] = function(): any
-   workspace:rebuild_env()
-   publish_all()
+notifications["textDocument/didSave"] = function(params: any): any
+   if workspace:save((params as lsp.TextDocumentParams).textDocument.uri) then publish_all() end
 end
 
 notifications["textDocument/didClose"] = function(params: any): any
