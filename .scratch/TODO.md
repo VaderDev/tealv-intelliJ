@@ -56,7 +56,8 @@ Base functionality first (user, 2026-12-06), in this order:
    idle / 5000 ms max) rebuilds when a require would load other text; `TealClosedFileSaver` saves a `.tl` file
    no editor shows as soon as it changes or its last tab closes. Tests green on Linux (5.5, 5.1, LuaJIT).
    **To check in the IDE:** the rename with `cart.tl` open and closed; callers and colors should update ~0.5 s
-   after it; closing an edited tab writes the file.
+   after it; closing an edited tab writes the file; renaming again right after a rename edits every file (the
+   scan loads open modules' editor text too since the user's "only renames one" report, fixed and committed).
 3. **Document symbols** (`textDocument/documentSymbol`): Structure view, breadcrumbs, File Structure
    popup (Ctrl+F12), all empty for `.tl` today. Records (nested), enums, interfaces, functions, methods,
    top-level locals; names and positions are in tl's type report / `symbols_by_file`.

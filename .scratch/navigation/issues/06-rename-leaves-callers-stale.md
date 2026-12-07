@@ -120,3 +120,8 @@ restarts the daemon), so colors were waiting on the same thing.
 - Not checked: the IDE (rename with `cart.tl` open and closed, callers and colors within ~0.5 s), Windows.
 - Then (user): a tab closed with unsaved edits left them in the IDE only. `TealClosedFileSaver` also saves on
   `fileClosed` once no editor shows the file, so every `.tl` file the server reads from disk matches the IDE.
+- Regression of the second round (user: "now it only renames one"): with both files open, a rename after
+  an unsaved one edited only the call at the caret. The env loaded open modules' editor text, the Find
+  Usages/rename scan still the disk, so the scan's calls no longer linked to the declaration. Both envs now
+  load modules through one `serve`; test `rename across an unsaved rename of an open module reaches every
+  file` (fails without the fix with the reported single edit).

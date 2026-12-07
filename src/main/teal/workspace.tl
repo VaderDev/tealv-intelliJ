@@ -164,9 +164,11 @@ local function file_key(path: string): string
    return paths.WINDOWS and path:lower() or path
 end
 
--- The workspace whose env records module lookups while `capture` runs; nil
--- otherwise.
-local capturing: Workspace
+-- While `serve` runs: the workspace whose open documents answer module
+-- lookups, and where the lookups are recorded (nil for the scan's env, which
+-- nothing compares later). Both nil otherwise.
+local serving: Workspace
+local recording: {string:Workspace.Module}
 
 local search_module = tl.search_module
 
@@ -192,20 +194,24 @@ end
 
 -- Every require tl resolves goes through tl.search_module (tl.path, then
 -- package.path; `search_all` is the require's lookup). Answering it from text
--- read here records exactly what the env loaded: a write landing in the middle
--- of a check still shows as a difference afterwards.
+-- read here serves open modules' editor text, and records exactly what the
+-- env loaded: a write landing in the middle of a check still shows as a
+-- difference afterwards.
 tl.search_module = function(name: string, search_all: boolean): string, FILE, {string}
-   if not capturing or not search_all then return search_module(name, search_all) end
-   local m, tried = lookup(capturing, name)
-   capturing.modules[name] = m
+   if not serving or not search_all then return search_module(name, search_all) end
+   local m, tried = lookup(serving, name)
+   if recording then recording[name] = m end
    if not m.path then return nil, nil, tried end
    return m.path, text_file(m.text), tried
 end
 
-local function capture<T>(ws: Workspace, run: function(): T): T
-   capturing = ws
+-- Every env of a workspace loads modules through here, so the env and the
+-- scan agree on an open module's text: a scan reading the disk instead would
+-- not link an unsaved rename's calls to their declaration.
+local function serve<T>(ws: Workspace, record: {string:Workspace.Module}, run: function(): T): T
+   serving, recording = ws, record
    local ok, result = pcall(run)
-   capturing = nil
+   serving, recording = nil, nil
    if not ok then error(result as any, 0) end
    return result
 end
@@ -224,10 +230,10 @@ local function new_env(cfg: Workspace.Config): tl.Env
 end
 
 -- The predefined modules (global_env_def) load in new_env, so they are
--- captured like any require.
+-- recorded like any require.
 function Workspace:rebuild_env()
    self.modules = {}
-   self.env = capture(self, function(): tl.Env return new_env(self.config) end)
+   self.env = serve(self, self.modules, function(): tl.Env return new_env(self.config) end)
    self.edits_since_rebuild = 0
    self.disk_tokens = {}
    self.scanned = nil
@@ -270,7 +276,7 @@ local function read(path: string): string
 end
 
 function Workspace:check(doc: Workspace.Document): Workspace.Check
-   local out = capture(self, function(): Workspace.Check return check_in(self.env, doc) end)
+   local out = serve(self, self.modules, function(): Workspace.Check return check_in(self.env, doc) end)
    -- Only a tl that loads modules without tl.search_module leaves any: their
    -- text as on disk after the check, and missing ones go unrecorded.
    for name, path in pairs(self.env.module_filenames) do
@@ -451,8 +457,11 @@ function Workspace:scan(word: string): Workspace.Scan
    end
    table.sort(docs, function(a: Workspace.Document, b: Workspace.Document): boolean return a.path < b.path end)
 
-   local env = new_env(self.config)
-   for _, d in ipairs(docs) do pcall(check_in, env, d) end
+   local env = serve(self, nil, function(): tl.Env
+      local fresh = new_env(self.config)
+      for _, d in ipairs(docs) do pcall(check_in, fresh, d) end
+      return fresh
+   end)
    self.scanned, self.scanned_word = { env = env, documents = docs }, word
    return self.scanned
 end

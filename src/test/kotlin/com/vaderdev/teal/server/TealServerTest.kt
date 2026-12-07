@@ -281,6 +281,31 @@ class TealServerTest {
     }
 
     @Test
+    fun `rename across an unsaved rename of an open module reaches every file`() {
+        // The scan must load the open module's editor text as the env does, or the calls of the unsaved
+        // rename stop linking to the declaration: a second rename then edited only the call at the caret.
+        start()
+        val cartText = "local record Cart\n   total: integer\nend\nfunction Cart:add(price: integer)\n   self.total = self.total + price\nend\nreturn Cart\n"
+        val main = "local Cart = require(\"shop.cart\")\nlocal cart: Cart = { total = 0 }\ncart:add(45)\ncart:add(12)\n"
+        writeFile("shop/cart.tl", cartText)
+        val (mainUri, _) = openWorkspaceDocument("main.tl", main)
+        val cartUri = open("shop/cart.tl", cartText)
+        diagnosticsFor(cartUri)
+
+        change(cartUri, cartText.replace("Cart:add", "Cart:put"), version = 2)
+        diagnosticsFor(cartUri)
+        change(mainUri, main.replace("cart:add", "cart:put"), version = 2)
+        diagnosticsFor(mainUri)
+        notify("teal/settle", null)
+
+        // "cart:put(45)" -> put at 2:5
+        assertEquals(
+            listOf(Triple("cart.tl", 3, 14), Triple("main.tl", 2, 5), Triple("main.tl", 3, 5)),
+            renameEdits(mainUri, line = 2, character = 5, newName = "take"),
+        )
+    }
+
+    @Test
     fun `teal settle with nothing changed re-checks nothing`() {
         start()
         writeDependency(returning = "integer")
