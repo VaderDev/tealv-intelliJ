@@ -10,13 +10,11 @@ side, `TealEnterHandler` adds a line at the end of the text first; then bumped t
 
 **Release 0.11.0** (user): first Marketplace upload as a new plugin, id `com.vaderdev.teal`.
 
-1. Try in the IDE: `local function add(x: any)|` + Enter -> caret indented, `end` below; same for `if a then`,
-   `for ... do`, `repeat` (`until`), `local record R`, `else`; Enter above an existing `end` adds none; a new `if`
-   inside a function above the function's `end` gets its own. At the very end of the file too (the plugin adds the
-   line below first). Plus the Enter refinements and attach retry below, not yet tried.
+1. Block closing tried in the IDE (user, 2026-12-07): works; so does Enter in `add[`. Still to try: the Enter
+   refinements and attach retry below.
 2. Push `main`.
 3. `./gradlew buildPlugin` on Windows (has the settings-search index), upload
-   `build/distributions/teal-intellij-v-0.11.0.zip` at plugins.jetbrains.com (Upload plugin; later versions can go
+   `build/distributions/tealv-intellij-0.11.0.zip` at plugins.jetbrains.com (Upload plugin; later versions can go
    through `publishPlugin` with a token).
 
 Not yet tried in the IDE: `local x = {|}` + Enter -> caret on an indented empty line, `}` below at the opener's level,
@@ -61,7 +59,7 @@ Ranked 2026-12-07 (base functionality over extras, user 2026-12-06):
 8. **Inlay hints** (`textDocument/inlayHint`): inferred types on `local x = ...`, loop variables, lambda
    parameters; the type report has them.
 9. **CI**: GitHub Actions on Linux, Windows, macOS with Lua 5.1, 5.4, LuaJIT (`./gradlew test buildPlugin`),
-    so Windows and macOS behavior stops depending on manual runs. Remote: `VaderDev/teal-intellij-v`.
+    so Windows and macOS behavior stops depending on manual runs. Remote: `VaderDev/tealv-intelliJ`.
 
 After those, roughly in order:
 
@@ -206,7 +204,7 @@ Released in 0.9.0 (on `main`, 2026-12-06), all tests green on Linux and Windows:
 - Lua 5.1/5.2 without compat53: `table.move`/`utf8.char` backfill in `tl_select.tl` and the build script.
 - Windows server fixes: LSP header line endings (`rpc.tl`), native paths everywhere (`paths.tl`).
 - Plugin renamed to "Teal V", own identity: id and Kotlin packages `com.vaderdev.teal`, vendor VaderDev,
-  Gradle project "Teal V - IntelliJ" (2026-12-07; plugin folder and zip keep `teal-intellij-v` via
+  Gradle project "Teal V - IntelliJ" (2026-12-07; plugin folder and zip named `tealv-intellij`, after the repo, via
   `intellijPlatform.projectName`). Installs beside Spacylab's Teal (uninstall that one: both claim `.tl`).
 - Module folders: `Workspace.module_dirs` (include_dir, source_dir, root) feeds tl.path, the quick fix's
   module names and the not-found hint; require targets use `tl.search_module`.

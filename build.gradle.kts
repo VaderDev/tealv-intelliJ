@@ -245,7 +245,7 @@ sourceSets.test {
 
 intellijPlatform {
     // Plugin folder and zip name; rootProject.name is the display name and has spaces.
-    projectName = "teal-intellij-v"
+    projectName = "tealv-intellij"
     // Indexing settings pages starts a headless IDE, which needs system fonts; a bare container
     // has none, so it opts out with tealSearchableOptions=false (settings search then misses the page).
     buildSearchableOptions = providers.gradleProperty("tealSearchableOptions").map(String::toBoolean).orElse(true)

@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>com.vaderdev.teal</id>
     <name>Teal V</name>
-    <vendor url="https://github.com/VaderDev/teal-intellij-v">VaderDev</vendor>
+    <vendor url="https://github.com/VaderDev/tealv-intelliJ">VaderDev</vendor>
 
     <description><![CDATA[
     <p>Teal (.tl) support for IntelliJ IDEA, CLion and the other IntelliJ-based IDEs: syntax and semantic
