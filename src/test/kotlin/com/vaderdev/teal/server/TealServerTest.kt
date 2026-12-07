@@ -211,6 +211,23 @@ class TealServerTest {
     }
 
     @Test
+    fun `saving any file picks up a closed module changed on disk`() {
+        // A rename writes closed files without a didSave of their own.
+        start()
+        writeDependency(returning = "integer")
+        val uri = open("main.tl", MAIN_USING_DEP)
+        assertEquals(0, diagnosticsFor(uri).size())
+
+        File(projectRoot, "dep.tl").writeText("local M = {}\nfunction M.renamed(): integer\n  return 1\nend\nreturn M\n")
+        val renamed = MAIN_USING_DEP.replace("dep.value", "dep.renamed")
+        change(uri, renamed, version = 2)
+        assertEquals(1, diagnosticsFor(uri).size(), "the env still holds the old dependency until a save")
+
+        notify("textDocument/didSave", mapOf("textDocument" to mapOf("uri" to uri)))
+        assertEquals(0, diagnosticsFor(uri).size())
+    }
+
+    @Test
     fun `saving a new module re-checks the files that could not find it`() {
         start()
         val uri = open("main.tl", MAIN_USING_DEP)

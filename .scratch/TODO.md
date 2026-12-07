@@ -36,8 +36,10 @@ Base functionality first (user, 2026-12-06), in this order:
    IDE: LSP4IJ sends the root URI with a trailing "/", so `Workspace:contains` rejected every file (and module
    paths had doubled separators, breaking cross-file matches). `paths.directory` trims it; the test harness now
    sends the root as LSP4IJ does (22 server tests failed with it before the fix). Re-check after a rename was
-   slow: every save rebuilt the env; now only a save that changes a loaded module does (ADR 0001 sixth
-   amendment), two saves 1.67 s -> 0.77 s here.
+   slow: every save rebuilt the env; now a save rebuilds only when a loaded module changed on disk (ADR 0001
+   sixth amendment), two saves 1.67 s -> 0.73 s here. First cut compared only the saved file, so a rename's
+   closed callee kept its old name in the env until the next rebuild (user's report: the new call stayed
+   unknown, colored as a plain member); every loaded module is compared now.
 3. **Document symbols** (`textDocument/documentSymbol`): Structure view, breadcrumbs, File Structure
    popup (Ctrl+F12), all empty for `.tl` today. Records (nested), enums, interfaces, functions, methods,
    top-level locals; names and positions are in tl's type report / `symbols_by_file`.

@@ -4,7 +4,7 @@
 -- Env policy (ADR 0001, third amendment): the env is reused across checks
 -- because building one costs tens of milliseconds. Every check leaves types
 -- behind in it, and it caches every required module as it was on disk. So it
--- is rebuilt when a save changes a module it loaded, and after
+-- is rebuilt on a save when any module it loaded changed on disk, and after
 -- `rebuild_every` edits (a memory bound for long unsaved sessions). A rebuild
 -- re-checks every open document. Saving several files at once (a rename)
 -- costs one rebuild: it reloads them all, the later saves change nothing.
@@ -63,6 +63,12 @@ local record Workspace
       rebuild_every: integer
    end
 
+   -- A module the env loaded through a require, with its text on disk then.
+   record Module
+      path: string
+      text: string -- nil if unreadable
+   end
+
    -- The workspace files that mention a name, open documents with their
    -- editor text, checked together in an env of their own. Its documents are
    -- copies, sorted by path.
@@ -82,10 +88,10 @@ local record Workspace
    env: tl.Env
    -- Tokens of files read from disk, as of this env; false if unreadable.
    disk_tokens: {string:{Token} | boolean}
-   -- Disk text of each module the env loaded through a require, by
-   -- file_key; false if unreadable. Read right after the check that loaded
-   -- it, so a save landing in between goes unnoticed until the next rebuild.
-   module_texts: {string:string | boolean}
+   -- The modules the env loaded, by file_key. The text is read right after
+   -- the check that loaded it, so a save landing in between goes unnoticed
+   -- until the next rebuild.
+   modules: {string:Module}
    scanned: Scan
    scanned_word: string -- the name `scanned` was narrowed to
 
@@ -156,7 +162,7 @@ function Workspace:rebuild_env()
    self.env = new_env(self.config)
    self.edits_since_rebuild = 0
    self.disk_tokens = {}
-   self.module_texts = {}
+   self.modules = {}
    self.scanned = nil
 end
 
@@ -204,25 +210,27 @@ function Workspace:check(doc: Workspace.Document): Workspace.Check
    local out = check_in(self.env, doc)
    for _, path in pairs(self.env.module_filenames) do
       local key = file_key(path)
-      if self.module_texts[key] == nil then self.module_texts[key] = read(path) or false end
+      if not self.modules[key] then self.modules[key] = { path = path, text = read(path) } end
    end
    return out
 end
 
--- Records that the file at `u` was saved. Returns true when every open
--- document needs a re-check: the env had loaded it as a module with other
--- text (and was rebuilt), or never loaded it, so a check that found no such
--- module may now.
+-- Records that the file at `u` was saved. Every loaded module is compared
+-- with its file, not just the saved one: a rename writes closed files
+-- without a didSave of their own. Returns true when every open document needs
+-- a re-check: a module changed (the env was rebuilt), or the saved file was
+-- never loaded as one, so a check that found no such module may now.
 function Workspace:save(u: string): boolean
+   self.disk_tokens = {}
+   for _, m in pairs(self.modules) do
+      if read(m.path) ~= m.text then
+         self:rebuild_env()
+         return true
+      end
+   end
    local doc = self.documents[u]
    local path = doc and doc.path or uri.to_path(u)
-   if not path then return true end
-   self.disk_tokens[path] = nil
-   local loaded = self.module_texts[file_key(path)]
-   if loaded == nil then return true end
-   if loaded == (read(path) or false) then return false end
-   self:rebuild_env()
-   return true
+   return not path or not self.modules[file_key(path)]
 end
 
 function Workspace:type_report(): tl.TypeReport
