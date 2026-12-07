@@ -23,7 +23,7 @@ Language intelligence comes from the Teal server, a small LSP server written in 
 
 - A Lua interpreter: Lua 5.1 to 5.5 or LuaJIT. Nothing else; LuaRocks is not needed. The plugin bundles `tl` 0.24.8, and a `tl` rock installed for your interpreter is used instead when it is at least that new, so diagnostics match the compiler you build with.
 - Settings | Languages & Frameworks | Teal picks the interpreter (blank: the first on `PATH` that runs the server, trying `lua`, then versioned names like `lua5.4` and `lua54`; `.exe` on Windows) and the `tl` library (Auto, Bundled, or a `tl.lua` file, e.g. one your project vendors). The page shows what is in use, such as `Lua 5.4; tl 0.24.8 (bundled)`. On macOS and Linux a login shell is asked for `PATH` too, for an IDE launched from the Dock.
-- `tlconfig.lua` at the project root is read once, at startup: `include_dir` and `source_dir` are where requires, go to definition on a `require` string and the quick fix look for modules; `global_env_def` loads your predefined globals.
+- `tlconfig.lua` at the project root is read at startup and again whenever it changes: `include_dir` and `source_dir` are where requires, go to definition on a `require` string and the quick fix look for modules; `global_env_def` loads your predefined globals.
 
 ## Debugging
 
