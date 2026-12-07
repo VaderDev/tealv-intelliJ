@@ -1,6 +1,6 @@
 # Context
 
-Domain glossary for the teal-intellij project: an IntelliJ-family plugin bringing [Teal](https://github.com/teal-language/tl) support to JetBrains IDEs.
+Domain glossary for the Teal V - IntelliJ project: an IntelliJ-family plugin bringing [Teal](https://github.com/teal-language/tl) support to JetBrains IDEs.
 
 ## Language
 

@@ -3,4 +3,4 @@ plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-rootProject.name = "teal-intellij-v"
+rootProject.name = "Teal V - IntelliJ"

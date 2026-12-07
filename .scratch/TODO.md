@@ -2,8 +2,8 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-07 (stale globals fixed, found while trying on-type indentation; `main` unpushed, 0.10.0
-not uploaded yet; 0.9.1 was never uploaded).
+Last updated: 2026-12-07 (project renamed "Teal V - IntelliJ"; stale globals fixed, found while trying
+on-type indentation; `main` unpushed, 0.10.0 not uploaded yet; 0.9.1 was never uploaded).
 
 ## Next step
 
@@ -173,6 +173,7 @@ Released in 0.9.0 (on `main`, 2026-12-06), all tests green on Linux and Windows:
 - Lua 5.1/5.2 without compat53: `table.move`/`utf8.char` backfill in `tl_select.tl` and the build script.
 - Windows server fixes: LSP header line endings (`rpc.tl`), native paths everywhere (`paths.tl`).
 - Plugin renamed to "Teal V", own identity: id and Kotlin packages `com.vaderdev.teal`, vendor VaderDev,
-  Gradle project `teal-intellij-v`. Installs beside Spacylab's Teal (uninstall that one: both claim `.tl`).
+  Gradle project "Teal V - IntelliJ" (2026-12-07; plugin folder and zip keep `teal-intellij-v` via
+  `intellijPlatform.projectName`). Installs beside Spacylab's Teal (uninstall that one: both claim `.tl`).
 - Module folders: `Workspace.module_dirs` (include_dir, source_dir, root) feeds tl.path, the quick fix's
   module names and the not-found hint; require targets use `tl.search_module`.

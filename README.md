@@ -1,4 +1,4 @@
-# Teal V for IntelliJ
+# Teal V - IntelliJ
 
 Forked from Spacylab's [teal-intellij](https://github.com/Spacylab/teal-intellij). Both plugins open `.tl` files, so uninstall that one first.
 
