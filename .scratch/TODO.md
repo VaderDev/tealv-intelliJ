@@ -2,24 +2,24 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-07 (Enter closes blocks: a blank new line below a block's header gets its missing `end`, server
-side, `TealEnterHandler` adds a line at the end of the text first; then bumped to 0.11.0, the first Marketplace release
-(user, 2026-12-07; 0.10.0 and 0.9.1 were never uploaded, their changeNotes lines stay). `main` unpushed).
+Last updated: 2026-12-07 (Reformat Code spacing: `.`, words, statements on a line, unary operators, `not (x)`, `;`,
+union `|`, `?`; then bumped to 0.11.1 (user). `main` unpushed).
 
 ## Next step
 
-**Release 0.11.0** (user): first Marketplace upload as a new plugin, id `com.vaderdev.teal`.
+**Release 0.11.1** (user): first Marketplace upload as a new plugin, id `com.vaderdev.teal`.
 
 1. Block closing tried in the IDE (user, 2026-12-07): works; so does Enter in `add[`. Still to try: the Enter
    refinements and attach retry below.
 2. Push `main`.
 3. `./gradlew buildPlugin` on Windows (has the settings-search index), upload
-   `build/distributions/tealv-intellij-0.11.0.zip` at plugins.jetbrains.com (Upload plugin; later versions can go
+   `build/distributions/tealv-intellij-0.11.1.zip` at plugins.jetbrains.com (Upload plugin; later versions can go
    through `publishPlugin` with a token).
 
 Not yet tried in the IDE: `local x = {|}` + Enter -> caret on an indented empty line, `}` below at the opener's level,
 nothing splits in `-- {|}`; `cart:add("cheese",|)`, `cart:add(|)`, `cart[|]` + Enter -> caret at +2 with the closer
-right after it; `---|` + Enter -> `--- |`. Reformat Code on `foo [ 2 ]`, and the debugger's attach retry (item 2 below).
+right after it; `---|` + Enter -> `--- |`. Reformat Code on `foo [ 2 ]` and `.scratch/formatting/sample.tl`
+(untracked; the new spacing rules; the IDE had an old build when last tried), and the debugger's attach retry (item 2 below).
 
 What to try (`.scratch/formatting/spec.md`, "Indentation while typing"):
 - Enter after `function f()`, `if a then`, `local t = {`, `foo(a,` (+2, hanging), `local s = a ..` (+2), inside a
