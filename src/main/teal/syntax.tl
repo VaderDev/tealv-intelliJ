@@ -41,6 +41,8 @@ local record syntax
       vars: Node
       -- A map type's value type: `V` in `{K:V}`.
       values: Node
+      -- A union type's members: `A`, `B` in `A | B`.
+      types: {Node}
       -- A table constructor item's key; "short" for `x = v`, whose key is a
       -- string node at the name.
       key: Node

@@ -1,8 +1,13 @@
 -- Formatting without moving code between lines. Each line's indentation
 -- follows the block and bracket structure, and spacing is normalized between
 -- two tokens on a line:
---   "a+b", "x=1"       -> "a + b", "x = 1"  (binary operators and `=`)
+--   "a+b", "x=1"       -> "a + b", "x = 1"  (binary operators and `=`, `|` of a union type)
+--   "- a", "# t"       -> "-a", "#t"        (unary operators; "- -a" stays)
+--   "function   f"     -> "function f"      (between two words, `f "x"` too)
 --   "f( a ,b )"        -> "f(a, b)"
+--   "a ;b"             -> "a; b"
+--   "a . b"            -> "a.b"
+--   "a ?: T"           -> "a?: T"
 --   "x :integer"       -> "x: integer"      (type annotations)
 --   "a : m()", "{K : V}" -> "a:m()", "{K:V}"
 --   "{a=1}", "{ }"     -> "{ a = 1 }", "{}" (tables)
@@ -12,7 +17,7 @@
 -- Where a rule asks for one space, excess spaces collapse to one.
 -- Trailing whitespace goes. Everything else stays as written: line breaks,
 -- the gap before or after a comment (alignment of trailing comments), long
--- strings and block comments, unary operators, `f<T>`, `<const>`.
+-- strings and block comments, `f<T>`, `<const>`.
 
 local tl = require("tl")
 local lsp = require("lsp")
@@ -66,8 +71,9 @@ local BRACE_PADDING: {Brace:string} = { table = " ", type = "", call = "" }
 
 -- What only the parse tree tells about tokens.
 local record Shape
-   -- `-` in "a - b", not in "-b"; `<` in "a < b", not in "f<T>" or "<const>".
-   binary: {integer:boolean}
+   -- Operand count of an operator token: `-` is 2 in "a - b", 1 in "-b";
+   -- `|` of a union type is 2 too. Absent for `<` in "f<T>" or "<const>".
+   arity: {integer:integer}
    -- Openers of `end` blocks the lexer can't tell apart: `function` (a
    -- function type has no body), `record`, `enum`, `interface` (also plain
    -- names), `macroexp`. True for a block holding statements, false for a
@@ -93,7 +99,7 @@ local function shape_of(tokens: {tl.Token}, ast: syntax.Node): Shape
    local at = syntax.index(tokens)
    local first_token = syntax.first_tokens(tokens, at)
    local shape: Shape = {
-      binary = {}, opens = {}, statement_start = {}, tight_colons = {}, braces = {}, tight_opens = {}, openers = {},
+      arity = {}, opens = {}, statement_start = {}, tight_colons = {}, braces = {}, tight_opens = {}, openers = {},
    }
    local function token_at(y: integer, x: integer): integer
       return at[y] and at[y][x]
@@ -126,11 +132,20 @@ local function shape_of(tokens: {tl.Token}, ast: syntax.Node): Shape
                if i > brace then shape.tight_colons[i] = true end
             end
          end
+      elseif typename == "union" then
+         -- Members are base types, never parenthesized: `|` sits right before each.
+         for k = 2, #node.types do
+            local i = token_at(node.types[k].y, node.types[k].x)
+            if i and tokens[i - 1].tk == "|" then shape.arity[i - 1] = 2 end
+         end
       elseif TYPE_BLOCKS[typename] then
          -- On the declaration's first token: `local` in "local record R".
          local i = token_at(node.y, node.x)
          while i and tokens[i].y == node.y and tokens[i].tk ~= typename do i = i + 1 end
          if i and tokens[i].y == node.y then shape.opens[i] = false end
+      elseif kind == "op" and op and op.arity == 1 then
+         local i = token_at(op.y, op.x)
+         if i then shape.arity[i] = 1 end
       elseif kind == "op" and op and op.arity == 2 then
          local i = token_at(op.y, op.x)
          if not i then
@@ -145,7 +160,7 @@ local function shape_of(tokens: {tl.Token}, ast: syntax.Node): Shape
             shape.tight_colons[i] = true
          elseif op.op ~= "." and op.op:sub(1, 1) ~= "@" then
             -- "a.b" is binary in the tree too, but never spaced.
-            shape.binary[i] = true
+            shape.arity[i] = 2
          end
       elseif kind == "literal_table" then
          -- A call's argument may have been seen first.
@@ -367,28 +382,41 @@ local SPACED_KEYWORDS: {string:boolean} = {
    ["if"] = true, ["then"] = true, ["elseif"] = true, ["else"] = true, ["while"] = true, ["for"] = true,
    ["in"] = true, ["do"] = true, ["repeat"] = true, ["until"] = true,
 }
--- One space after: "return(x)" -> "return (x)".
-local LEADING_KEYWORDS: {string:boolean} = { ["local"] = true, ["return"] = true }
+-- One space after: "return(x)" -> "return (x)", "not(a)" -> "not (a)".
+local LEADING_KEYWORDS: {string:boolean} = { ["local"] = true, ["return"] = true, ["not"] = true }
+-- Token kinds that would merge or read oddly without a space between two of
+-- them: "function   f" -> "function f", "f'x'" -> "f 'x'".
+local WORD_KINDS: {string:boolean} = {
+   identifier = true, keyword = true, integer = true, number = true, string = true, ["..."] = true,
+}
 
 -- The space between two tokens on one line; nil keeps it.
 local function gap(tokens: {tl.Token}, i: integer, j: integer, shape: Shape): string
    local a, b = tokens[i], tokens[j]
    if is_keyword(a, SPACED_KEYWORDS) or is_keyword(b, SPACED_KEYWORDS) then return " " end
    if is_keyword(a, LEADING_KEYWORDS) then return " " end
+   -- Statements sharing a line: "f()   return x" -> "f() return x".
+   if shape.statement_start[j] then return " " end
+   if WORD_KINDS[a.kind as string] and WORD_KINDS[b.kind as string] then return " " end
    if shape.tight_opens[j] then return "" end
+   if shape.arity[i] == 1 then
+      -- "- -x" keeps its space: "--x" opens a comment.
+      return (a.tk == "-" and b.tk:sub(1, 1) == "-") and " " or ""
+   end
+   if a.kind == "." or b.kind == "." then return "" end
    if a.kind == "{" and b.kind == "}" then return "" end
    if a.kind == "{" then return BRACE_PADDING[shape.braces[i]] end
    if b.kind == "}" then return BRACE_PADDING[shape.braces[shape.openers[j]]] end
    if shape.tight_colons[i] or shape.tight_colons[j] then return "" end
-   if b.kind == ":" then return "" end
+   if b.kind == ":" or b.kind == "?" then return "" end
    if a.kind == ":" then return " " end
-   if b.kind == "," then return "" end
-   if a.kind == "," then return " " end
+   if b.kind == "," or b.kind == ";" then return "" end
+   if a.kind == "," or a.kind == ";" then return " " end
    if a.kind == "(" or b.kind == ")" then return "" end
    -- "[ [[s]] ]" stays: "[[[s]]" would open a long string.
    if a.kind == "[" then return b.tk:sub(1, 1) ~= "[" and "" or nil end
    if b.kind == "]" then return "" end
-   if shape.binary[i] or shape.binary[j] or (a.kind == "op" and a.tk == "=") or (b.kind == "op" and b.tk == "=") then
+   if shape.arity[i] == 2 or shape.arity[j] == 2 or (a.kind == "op" and a.tk == "=") or (b.kind == "op" and b.tk == "=") then
       return " "
    end
    return nil

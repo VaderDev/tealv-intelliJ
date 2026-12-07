@@ -31,9 +31,39 @@ formats("binary operators and = get one space",
       "local x=a+b*c//d..e\nx=x  ==  y and z~=1\n",
       "local x = a + b * c // d .. e\nx = x == y and z ~= 1\n")
 
-formats("unary operators stay as written",
-      "local x = -a + #t + - b\nlocal y = not x\n",
-      "local x = -a + #t + - b\nlocal y = not x\n")
+formats("unary operators hug their operand; not is a word",
+      "local x = - a + #  t + - b * ~ c\nlocal y = not   x or not(y)\nlocal z = - -a + - (b)\n",
+      "local x = -a + #t + -b * ~c\nlocal y = not x or not (y)\nlocal z = - -a + -(b)\n")
+
+formats("two words, or two statements, take one space",
+      [=[
+local   function   f  (a)   return  a  end
+local record   R   is   S
+   type   T = integer
+end
+global   g: integer = 1
+for i = 1, 2 do  goto   skip  end
+::skip::
+local s = f  "x" .. f[[y]] .. ...
+]=],
+      [=[
+local function f(a) return a end
+local record R is S
+   type T = integer
+end
+global g: integer = 1
+for i = 1, 2 do goto skip end
+::skip::
+local s = f "x" .. f [[y]] .. ...
+]=])
+
+formats("semicolons space like commas",
+      "local t = { a = 1 ; b = 2 }\nx = 1 ;y = 2\n",
+      "local t = { a = 1; b = 2 }\nx = 1; y = 2\n")
+
+formats("a union type's bar takes one space",
+      "local type U = string|integer\nlocal x: {integer}   |   nil\n",
+      "local type U = string | integer\nlocal x: {integer} | nil\n")
 
 formats("generics and attributes are no comparisons",
       "local function f<K,V>(m: {K:V}): K end\nlocal c <const> = 1\nlocal t: Map<K, V>\n",
@@ -51,9 +81,9 @@ formats("a long string as an index keeps the space that keeps it one",
       "local x = t[ [[s]] ]\nlocal y = t[ [=[s]=]]\n",
       "local x = t[ [[s]]]\nlocal y = t[ [=[s]=]]\n")
 
-formats("member access and calls stay tight",
-      "a.b:c(d)\nlocal s = (\"x\"):rep(2)\n",
-      "a.b:c(d)\nlocal s = (\"x\"):rep(2)\n")
+formats("member access takes no spaces; calls stay tight",
+      "a . b:c(d)\nlocal s = (\"x\"):rep(2)\nlocal v = t. u .w\nlocal n: m . T = x .. y\n",
+      "a.b:c(d)\nlocal s = (\"x\"):rep(2)\nlocal v = t.u.w\nlocal n: m.T = x .. y\n")
 
 formats("a method colon takes no spaces",
       "a : c(d)\ns  :rep(2)\nfunction R : m() end\nfunction a.b :m() end\n",
@@ -73,7 +103,7 @@ local t = { k :integer = 1 }
       [[
 local x: integer = 1
 local y: string
-local function f(a: integer, b ?: string, ...: any): boolean end
+local function f(a: integer, b?: string, ...: any): boolean end
 local record R
    n: number
    g: function(integer): string

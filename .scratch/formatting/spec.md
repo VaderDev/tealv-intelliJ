@@ -32,7 +32,15 @@ Reformat Code (whole file or selection) fixes indentation and a few spacing rule
     line stays as is.
   - No space before a call's `(` or `{` (`f (x)` -> `f(x)`, `foo {1}` -> `foo{1}`) or a parameter list's `(`
     (`function (x)`, `function f (x)`, `function (integer)` in a type) (user, 2026-12-06). Not before a string
-    argument (`require "x"`), nor a `(` that's no call (`if (a)`).
+    argument: that one gets one space (`f"x"`, `f  "x"` -> `f "x"`, user, 2026-12-07), nor a `(` that's no call
+    (`if (a)`).
+  - Rules added 2026-12-07 (user): none around `.` (`a . b` -> `a.b`); one between two words (identifiers,
+    keywords, literals, `...`: `function   f` -> `function f`) and between statements sharing a line
+    (`f()   return x`); unary `-`, `#` and `~` hug their operand (`- a` -> `-a`; `- -a` keeps its space, `--`
+    opens a comment); `;` spaced like `,`; `|` of a union type one space each side (`string | integer`, like
+    binary operators); none before `?` (`b?: T`).
+  - `not` takes one space after, like `return` (`not(x)` -> `not (x)`): `not(x)` reads as a call (user,
+    2026-12-07).
   - Indexing: none before `[` or inside `[ ]` (`foo [ 2 ]` -> `foo[2]`); a table key loses the inner ones only
     (`{ [ "a" ] = 1 }` -> `{ ["a"] = 1 }`) (user, 2026-12-07). `[ [[s]]` keeps its space: `[[[` opens a long string.
   - One space on both sides of a control structure's keywords: `if then elseif else while for in do repeat until`
@@ -42,7 +50,7 @@ Reformat Code (whole file or selection) fixes indentation and a few spacing rule
   - "One space" is exact: wherever a rule asks for one, excess spaces collapse (user, 2026-12-06).
 - **Never moves code between lines**: no joining, no wrapping, line count unchanged.
 - **Left as written** (decided while implementing): the gap next to a comment (trailing-comment alignment), long
-  strings and block comments, unary operators, `f<T>` and `<const>`. Column-aligned `=`
+  strings and block comments, `f<T>` and `<const>`. Column-aligned `=`
   collapses (`NIL       = 1` -> `NIL = 1`).
 - **Wrapped lines**: a line continues an expression when, directly in a block, it doesn't start a statement and
   the tokens agree (the line above ends in an operator, `.`, `:` or `,`, or the line can't start one: `..`, `:m()`,
