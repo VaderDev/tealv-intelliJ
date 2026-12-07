@@ -7,7 +7,19 @@ local json = require("json")
 local record rpc
    -- A JSON-RPC request or response id.
    type Id = integer | string
+
+   -- A request a handler declines on purpose; the client shows `message` as is.
+   record Refusal
+      code: integer
+      message: string
+   end
 end
+
+-- LSP's RequestFailed: the request was valid, the server can't do it.
+local REQUEST_FAILED = -32803
+
+-- Every refusal raised, so one tells apart from any other error value.
+local refusals: {any:boolean} = setmetatable({}, { __mode = "k" })
 
 local input, output = io.stdin, io.stdout
 
@@ -48,6 +60,19 @@ end
 
 function rpc.respond_error(id: rpc.Id, code: integer, message: string)
    rpc.write({ id = id, error = { code = code, message = message } })
+end
+
+-- Ends the request being handled with an error response carrying `message`;
+-- the dispatcher catches it (rpc.refusal) instead of logging a crash.
+function rpc.refuse(message: string, code?: integer)
+   local refusal: rpc.Refusal = { code = code or REQUEST_FAILED, message = message }
+   refusals[refusal] = true
+   error(refusal, 0)
+end
+
+-- The refusal an error value carries, or nil for any other error.
+function rpc.refusal(err: any): rpc.Refusal
+   return refusals[err] and err as rpc.Refusal or nil
 end
 
 function rpc.notify(method: string, params: any)

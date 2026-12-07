@@ -2,7 +2,9 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-06 (doc comments stage 1 checked by the user, stage 2 tickets 05/06 written; formatting `.tl` committed, IDE testing taken as passed until the user says otherwise; formatting round 2 committed, likewise taken as passed).
+Last updated: 2026-12-07 (rename, highlight usages and the grammar bracket fix committed, IDE check taken as
+passed until the user reports; debugger attach retry is the high priority; otherwise base functionality over
+extras such as formatting and docs).
 
 ## Next step
 
@@ -11,11 +13,41 @@ Last updated: 2026-12-06 (doc comments stage 1 checked by the user, stage 2 tick
 
 ## Then
 
-1. **tl version download** in Settings (agreed as the next feature): another `TlLibrary.Source`
+Base functionality first (user, 2026-12-06), in this order:
+
+1. **Debugger: retry the attach when it fails on start** (high priority, user 2026-12-07). Today a "Teal"
+   debug session whose first connect to the host's emmy_core fails (host still starting, port not open yet)
+   just ends with the error. Retry for a few seconds before giving up; the console shows the attempts, cancel
+   stops them. Safe under the spec's "no test connection" rule only while the failure is a refused connect
+   (nothing listening, so emmy_core never saw it). Overlaps ticket 06 (wait for the host's port by polling the
+   socket table): a retry may cover its compound-configuration case without the netstat parsing; settle which
+   before building either. Final failure gets ticket 07's message. Needs a ticket in `.scratch/debugging/issues/`.
+2. **Rename and highlight usages** done (`.scratch/navigation` tickets 04/05, committed on `main`, unreleased).
+   User checked both in the IDE on 2026-12-07: they work. Since then: prepareRename no longer scans (dialog opens at once),
+   the scan is narrowed to files mentioning the name, `function M.f()` renames, and locals skip the scan
+   entirely (rename and Find Usages of a local: ~2 s -> instant here). Rename of a non-local still scans on
+   confirm (0.9 to 1.8 s in this repo, dominated by `third_party/tl/tl.tl`). Live rename: declined, stays the
+   dialog. The whole-call highlight in an argument list (`render(greet, cart)`) was the grammar, not our
+   feature: brackets shared a token with the arguments and IntelliJ's TextMate brace matcher painted the
+   whole token; fixed in the vendored grammar (`TealGrammarTest` pins it). The later changes are taken as
+   passed until the user reports a problem.
+3. **Document symbols** (`textDocument/documentSymbol`): Structure view, breadcrumbs, File Structure
+   popup (Ctrl+F12), all empty for `.tl` today. Records (nested), enums, interfaces, functions, methods,
+   top-level locals; names and positions are in tl's type report / `symbols_by_file`.
+4. **Workspace symbols** (`workspace/symbol`): Go to Symbol for `.tl`. Can reuse the scan env Find Usages
+   builds; mind the first-call cost on big projects.
+5. **Files changed on disk** (`workspace/didChangeWatchedFiles`): the env is only rebuilt on an open
+   document's save, so a `git checkout`, another tool's edit, a new file or a `tlconfig.lua` change
+   leaves diagnostics stale (the config is read once, at initialize). Register the watcher (client
+   capability `dynamicRegistration`) for `**/*.tl` and `tlconfig.lua`; rebuild env and config.
+
+Then the queue as agreed before:
+
+6. **tl version download** in Settings (agreed as the next feature): another `TlLibrary.Source`
    that yields a cached `tl.lua` path; versions from the repo's tags, file from
    `raw.githubusercontent.com/teal-language/tl/v<ver>/tl.lua` via the IDE's HTTP client (proxy),
    cached under the IDE system dir; offer only >= the bundled version.
-2. **Debugging `.tl` in embedding hosts** (attach mode first, user's priority): specified in
+7. **Debugging `.tl` in embedding hosts** (attach mode first, user's priority): specified in
    `.scratch/debugging/spec.md`. Plugin registers an LSP4IJ debug adapter (emmylua_dap, fetched pinned
    on first Debug, claims `.tl` + `.lua`) and a "Teal" run configuration connecting to the host's
    emmy_core (default `127.0.0.1:9966`). Reference host: the user's `teal` repo (`hello --debug`).
@@ -26,7 +58,7 @@ Last updated: 2026-12-06 (doc comments stage 1 checked by the user, stage 2 tick
    `teal/breakpointLines`; user checked it in CLion and on Windows.
    Next: 07 (readable attach errors), 05 (docs), 06 (wait for the host's port, for compound configurations). Teal-only debugging (plain `lua`, plugin-provided emmy_core) comes
    after; notes in the map.
-3. **Formatting `.tl`** done (committed on `main`, unreleased): Reformat Code (file, selection) from the
+8. **Formatting `.tl`** done (committed on `main`, unreleased): Reformat Code (file, selection) from the
    server's `format.tl`; rules in `.scratch/formatting/spec.md`. User tested the first round in the IDE; the
    later rules (colons, braces, calls, wrapped lines at +2) are taken as passed until they report a problem.
    **Round 2** (issue 02, committed; IDE testing taken as passed, user reports failures): a file with syntax errors formats
@@ -44,9 +76,9 @@ Last updated: 2026-12-06 (doc comments stage 1 checked by the user, stage 2 tick
       levels, brace padding, keyword spacing; the indent already comes from the IDE.
    5. Comments and leftovers: `--x` -> `-- x`, aligning a run of trailing comments, spacing in `[ ]`, `not(x)`.
    Also floated: sorting requires (Cerulean does), quote style.
-4. **Lua without a Lua plugin?** Open question, options A/B/C in `.scratch/debugging/map.md`
+9. **Lua without a Lua plugin?** Open question, options A/B/C in `.scratch/debugging/map.md`
    (Not yet specified). Leaning: keep EmmyLua2 for `.lua` editing for now.
-5. **Doc comments** stage 1 done (merged on `main`, unreleased; user: "works, good enough first stage"):
+10. **Doc comments** stage 1 done (merged on `main`, unreleased; user: "works, good enough first stage"):
    hover shows the declaration's doc under a `---` rule, the completion popup via `completionItem/resolve`;
    Doxygen tags rendered (`docs.tl`). Stage 2 tickets in `.scratch/doc-comments/`, needing triage:
    **05** Doxygen skeleton on Enter after `---` above a function (on-type formatting on `\n`; caret
@@ -54,6 +86,12 @@ Last updated: 2026-12-06 (doc comments stage 1 checked by the user, stage 2 tick
    `DOC_COMMENT_TAG`).
 
 ## Known gaps (decided to leave for now)
+
+- Next version bump: the README feature line and plugin.xml `<description>` don't list doc comments,
+  formatting, rename or highlight usages yet.
+- Rename has no conflict check (a new name may shadow or be shadowed). Highlight usages counts the
+  first name of `a, b = 1, 2` as a read.
+- Stale ticket statuses: `.scratch/teal-plugin` 04, 05, 09 say ready-for-agent but are done.
 
 - macOS: a `tl` from `luarocks --local` (LUA_PATH only in shell rc files) is not seen when the IDE
   starts from the Dock; the server quietly uses the bundled tl. Workaround: the "tl.lua file" setting.

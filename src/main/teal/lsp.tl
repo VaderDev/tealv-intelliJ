@@ -84,6 +84,11 @@ local record lsp
       changes: {string:{TextEdit}} -- by document uri
    end
 
+   record DocumentHighlight
+      range: Range
+      kind: integer -- DocumentHighlightKind
+   end
+
    record CodeActionContext
       diagnostics: {Diagnostic}
       only: {string}
@@ -138,6 +143,10 @@ local record lsp
 
    record ReferenceParams
       context: ReferenceContext
+   end
+
+   record RenameParams
+      newName: string
    end
 
    record CodeActionParams

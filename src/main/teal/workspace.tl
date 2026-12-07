@@ -8,10 +8,11 @@
 -- requires) and after `rebuild_every` edits (a memory bound for long unsaved
 -- sessions). A rebuild re-checks every open document.
 --
--- Requests that search every file (Find Usages) check the whole workspace in
--- a second env, the scan, so the globals of files the open documents don't
--- require never leak into their diagnostics. The scan is built on demand and
--- dropped whenever any text it saw may have changed.
+-- Requests that search every file (Find Usages, rename) check the workspace
+-- files mentioning the name in a second env, the scan, so the globals of
+-- files the open documents don't require never leak into their diagnostics.
+-- The scan is built on demand and dropped whenever any text it saw may have
+-- changed.
 
 local tl = require("tl")
 local paths = require("paths")
@@ -42,6 +43,8 @@ local record Workspace
       lex_errors: {tl.Error}
       parse_errors: {tl.Error}
       result: tl.Result
+      -- syntax.table_keys of the tokens, parsed on first use (features.tl).
+      table_keys: {integer:integer}
    end
 
    record Document
@@ -59,8 +62,9 @@ local record Workspace
       rebuild_every: integer
    end
 
-   -- The workspace's files and the open documents, checked together in an
-   -- env of their own. Its documents are copies, sorted by path.
+   -- The workspace files that mention a name, open documents with their
+   -- editor text, checked together in an env of their own. Its documents are
+   -- copies, sorted by path.
    record Scan
       env: tl.Env
       documents: {Document}
@@ -78,6 +82,7 @@ local record Workspace
    -- Tokens of files read from disk, as of this env; false if unreadable.
    disk_tokens: {string:{Token} | boolean}
    scanned: Scan
+   scanned_word: string -- the name `scanned` was narrowed to
 
    rebuild_env: function(self: Workspace)
 end
@@ -274,38 +279,58 @@ function Workspace:location(file: string, y: integer, x: integer, from_doc: Work
    return { uri = target, range = { start = pos, ["end"] = pos } }
 end
 
--- Every .tl file under the root (.d.tl included), skipping hidden
--- directories and the config's build_dir.
-function Workspace:files(): {string}
-   if not self.root then return {} end
+-- True for a .tl file (.d.tl included) of the workspace: under the root,
+-- outside hidden directories and the config's build_dir. The file need not
+-- exist.
+function Workspace:contains(path: string): boolean
+   if not self.root or not path or path:sub(-3) ~= ".tl" then return false end
+   local prefix = self.root .. SEP
+   if path:sub(1, #prefix) ~= prefix then return false end
+   local rel = path:sub(#prefix + 1)
+   if (SEP .. rel):find(SEP .. ".", 1, true) then return false end
    local build = self.config.build_dir
    local skip = build is string and join(self.root, build) .. SEP
+   return not skip or path:sub(1, #skip) ~= skip
+end
+
+-- Every workspace file, as found on disk.
+function Workspace:files(): {string}
+   if not self.root then return {} end
    local out: {string} = {}
    for _, path in ipairs(requires.tl_files(self.root)) do
-      if not skip or path:sub(1, #skip) ~= skip then out[#out + 1] = path end
+      if self:contains(path) then out[#out + 1] = path end
    end
    return out
 end
 
--- The scan: open documents with their editor text, other workspace files as
--- they are on disk. A file tl can't check still contributes what it could.
-function Workspace:scan(): Workspace.Scan
-   if self.scanned then return self.scanned end
+-- The scan for identifier `word`: the workspace files whose text has it as a
+-- whole word, open documents with their editor text, the rest as on disk. A
+-- file without the word holds no occurrence, and what the others require
+-- still loads through tl.path; only code that leans on globals of files it
+-- never requires resolves differently. A file tl can't check still
+-- contributes what it could.
+function Workspace:scan(word: string): Workspace.Scan
+   if self.scanned and self.scanned_word == word then return self.scanned end
+   local pattern = "%f[%w_]" .. word .. "%f[^%w_]"
    local docs: {Workspace.Document} = {}
    local open: {string:boolean} = {}
    for _, d in pairs(self.documents) do
       open[d.path] = true
-      docs[#docs + 1] = { uri = d.uri, path = d.path, text = d.text, version = d.version }
+      if d.text:find(pattern) then
+         docs[#docs + 1] = { uri = d.uri, path = d.path, text = d.text, version = d.version }
+      end
    end
    for _, path in ipairs(self:files()) do
       local text = not open[path] and read(path)
-      if text then docs[#docs + 1] = { uri = uri.from_path(path), path = path, text = text } end
+      if text and text:find(pattern) then
+         docs[#docs + 1] = { uri = uri.from_path(path), path = path, text = text }
+      end
    end
    table.sort(docs, function(a: Workspace.Document, b: Workspace.Document): boolean return a.path < b.path end)
 
    local env = new_env(self.config)
    for _, d in ipairs(docs) do pcall(check_in, env, d) end
-   self.scanned = { env = env, documents = docs }
+   self.scanned, self.scanned_word = { env = env, documents = docs }, word
    return self.scanned
 end
 

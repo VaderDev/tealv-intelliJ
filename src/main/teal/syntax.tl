@@ -32,6 +32,10 @@ local record syntax
       name: Node
       -- A map type's value type: `V` in `{K:V}`.
       values: Node
+      -- A table constructor item's key; "short" for `x = v`, whose key is a
+      -- string node at the name.
+      key: Node
+      key_parsed: string
    end
 
    -- Token index by start position: at[y][x].
@@ -69,6 +73,31 @@ function syntax.children(node: syntax.Node): {syntax.Node}
          if child.typename == nil then table.insert(out, child) end
       end
    end
+   return out
+end
+
+-- Short table keys (`x` in `{ x = 1 }`), from a fresh parse: key token
+-- index -> index of its constructor's `{`. tl parses each into a string node;
+-- the tokens alone can't tell one from the `x` of `a, x = 1, 2`.
+function syntax.table_keys(tokens: {tl.Token}, path: string): {integer:integer}
+   local out: {integer:integer} = {}
+   local ok, ast = pcall(tl.parse_program, tokens, {}, path)
+   -- On failure, pcall's second value is the error, not a Node.
+   local root = ast as any
+   if not ok or not root is {any:any} then return out end
+   local at = syntax.index(tokens)
+   local function visit(node: syntax.Node)
+      if node.kind == "literal_table" then
+         local brace = at[node.y] and at[node.y][node.x]
+         for _, item in ipairs(node) do
+            local key = item.key_parsed == "short" and item.key
+            local k = key and at[key.y] and at[key.y][key.x]
+            if k and brace then out[k] = brace end
+         end
+      end
+      for _, child in ipairs(syntax.children(node)) do visit(child) end
+   end
+   visit(root as syntax.Node)
    return out
 end
 

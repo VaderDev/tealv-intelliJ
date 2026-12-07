@@ -1,17 +1,20 @@
 -- LSP request handlers for language features: hover, definition, type
--- definition, completion, signature help, Find Usages and Go to
--- Implementation (the last two search the whole workspace). Each takes the workspace, the
--- document and an LSP position (0-based line, character) and returns the
--- LSP result, or nil for "nothing here"; resolve_completion takes the item
--- instead. Hover and completion items carry the declaration's doc comment
--- (docs.lua), read wherever Go to Definition lands.
+-- definition, completion, signature help, highlight usages, Find Usages, Go to
+-- Implementation and rename (the last three search the whole workspace). Each
+-- takes the workspace, the document and an LSP position (0-based line,
+-- character) and returns the LSP result, or nil for "nothing here";
+-- resolve_completion takes the item instead. Hover and completion items
+-- carry the declaration's doc comment (docs.lua), read wherever Go to
+-- Definition lands.
 
 local tl = require("tl")
 local json = require("json")
 local lsp = require("lsp")
+local rpc = require("rpc")
 local docs = require("docs")
 local lookup = require("lookup")
 local requires = require("requires")
+local syntax = require("syntax")
 local type Workspace = require("workspace")
 
 local type Token = tl.Token
@@ -26,6 +29,9 @@ end
 
 -- LSP CompletionItemKind
 local KIND: {string:integer} = { method = 2, ["function"] = 3, field = 5, variable = 6, class = 7, module = 9, enum = 13 }
+
+-- LSP DocumentHighlightKind
+local READ, WRITE = 2, 3
 
 local function tl_pos(position: lsp.Position): integer, integer
    return position.line + 1, position.character + 1
@@ -165,6 +171,22 @@ local function site(workspace: Workspace, doc: Document, file: string, y: intege
    return { path = path, y = y, x = x, own = own ~= false }
 end
 
+-- tl records some declarations at their first keyword (`local function f`
+-- and `global record R` at `local`/`global`, `function M.f()` at
+-- `function`): the site moves along its line to the name. The walk stops at the declaration's `(` or `=`, so an implicit
+-- `self` never lands on a later use (`function R:f() return self end`).
+local function on_name(workspace: Workspace, s: Site, name: string): Site
+   if not s or not s.own then return s end
+   local tokens = workspace:tokens_of(s.path)
+   local d = tokens and lookup.token_at(tokens, s.y, s.x)
+   while d and tokens[d].y == s.y and tokens[d].tk ~= name do
+      if tokens[d].tk == "(" or tokens[d].tk == "=" then return s end
+      d = d + 1
+   end
+   if d and tokens[d].y == s.y then s.x = tokens[d].x end
+   return s
+end
+
 -- Where field `name` of the type `owner_id` was declared: its name in the
 -- record body when the record declares it there, else where its type was
 -- created (`x: Point`, `f: function()`, `function M.f()`). nil for a name
@@ -190,11 +212,33 @@ local function type_site(workspace: Workspace, doc: Document, tr: TypeReport, id
    return t and site(workspace, doc, t.file, t.y, t.x)
 end
 
--- Where the identifier at tokens[i] was declared, or nil.
-local function declaration_site(workspace: Workspace, doc: Document, tr: TypeReport, tokens: {Token}, i: integer): Site
+-- Index of the constructor's `{` if tokens[i] is a short table key (`x` in
+-- `{ x = 1 }`), else nil. The token test is cheap; the parse it falls back
+-- on runs once per check.
+local KEY_BEFORE: {string:boolean} = { ["{"] = true, [","] = true, [";"] = true }
+local KEY_AFTER: {string:boolean} = { ["="] = true, [":"] = true }
+
+local function constructor_of_key(doc: Document, i: integer): integer
+   local check = doc.check
+   local prev, nxt = check.tokens[i - 1], check.tokens[i + 1]
+   if not prev or not nxt or not KEY_BEFORE[prev.tk] or not KEY_AFTER[nxt.tk] then return nil end
+   check.table_keys = check.table_keys or syntax.table_keys(check.tokens, doc.path)
+   return check.table_keys[i]
+end
+
+-- Where the identifier at tokens[i] was declared, as tl records it, or nil.
+local function recorded_site(workspace: Workspace, doc: Document, tr: TypeReport, tokens: {Token}, i: integer): Site
    local tk = tokens[i]
    local member = lookup.is_member_op(tokens, i - 1)
    local parent = member and tokens[i - 2] and tokens[i - 2].kind == "identifier" and i - 2
+
+   -- A short table key names a field of the record tl inferred for its
+   -- constructor (recorded at the `{`), never a variable.
+   local brace = not member and constructor_of_key(doc, i)
+   if brace then
+      local owner = lookup.by_pos(tr, doc.path, tokens[brace].y, tokens[brace].x)
+      return owner and field_site(workspace, doc, tr, owner, tk.tk)
+   end
 
    -- A field declaration's name (`x: T` in a record body) is its own
    -- definition, so Cmd+click on it shows its usages.
@@ -204,13 +248,7 @@ local function declaration_site(workspace: Workspace, doc: Document, tr: TypeRep
 
    if not member then
       local dy, dx = lookup.declaration(tr, doc.path, tk.tk, tk.y, tk.x)
-      if dy then
-         -- tl records `local function f` at `local`; land on the name itself.
-         local d = lookup.token_at(tokens, dy, dx)
-         while d and tokens[d].y == dy and tokens[d].tk ~= tk.tk do d = d + 1 end
-         if d and tokens[d] and tokens[d].y == dy then dx = tokens[d].x end
-         return site(workspace, doc, doc.path, dy, dx)
-      end
+      if dy then return site(workspace, doc, doc.path, dy, dx) end
    end
 
    if parent then
@@ -238,6 +276,13 @@ local function declaration_site(workspace: Workspace, doc: Document, tr: TypeRep
    -- A global, a type name, or a member of an unnamed value (`f().x`): where
    -- its type was declared.
    return type_site(workspace, doc, tr, lookup.type_at_token(tr, doc.path, tokens, i))
+end
+
+-- Where the identifier at tokens[i] was declared, on the declaration's name
+-- wherever its line spells it: every way of reaching one declaration lands
+-- on the same spot, which Find Usages and rename compare.
+local function declaration_site(workspace: Workspace, doc: Document, tr: TypeReport, tokens: {Token}, i: integer): Site
+   return on_name(workspace, recorded_site(workspace, doc, tr, tokens, i), tokens[i].tk)
 end
 
 -- Where the identifier at tokens[i] was declared, as an LSP Location, or nil.
@@ -284,34 +329,24 @@ function features.definition(workspace: Workspace, doc: Document, position: lsp.
    return definition_at(workspace, doc, workspace:type_report(), tokens, i)
 end
 
--- One occurrence of the identifier under the cursor, in some scanned file.
+-- One occurrence of a symbol, in some checked document.
 local record Occurrence
    doc: Document
    index: integer
    declaration: boolean
 end
 
--- Every same-named identifier in the workspace scan that resolves to the same
--- place as the one at the cursor. The declaration site is the occurrence its
--- own definition points at.
-local function occurrences(workspace: Workspace, doc: Document, position: lsp.Position): {Occurrence}
-   if not identifier_at(doc, position) then return nil end
-   local scan = workspace:scan()
-   local tr = scan.env.reporter:get_report()
-   local here: Document
-   for _, d in ipairs(scan.documents) do
-      if d.uri == doc.uri then here = d end
-   end
-   -- The scan checked this document's current text, so its tokens are the same.
-   if not here then return nil end
-   local tokens, i = identifier_at(here, position)
-   if not tokens then return nil end
-   local name = tokens[i].tk
-   local target = definition_at(workspace, here, tr, tokens, i)
+-- Every same-named identifier in `documents`, checked into the report `tr`,
+-- that resolves to the same place as tokens[i] of `here`. The declaration is
+-- the occurrence its own definition points at. nil when tokens[i] resolves to
+-- nothing.
+local function occurrences_in(workspace: Workspace, tr: TypeReport, documents: {Document}, here: Document, i: integer): {Occurrence}
+   local name = here.check.tokens[i].tk
+   local target = definition_at(workspace, here, tr, here.check.tokens, i)
    if not target then return nil end
 
    local out: {Occurrence} = {}
-   for _, d in ipairs(scan.documents) do
+   for _, d in ipairs(documents) do
       for k, tk in ipairs(d.check and d.check.tokens or {}) do
          if tk.kind == "identifier" and tk.tk == name then
             local loc = definition_at(workspace, d, tr, d.check.tokens, k)
@@ -331,9 +366,48 @@ local function occurrences(workspace: Workspace, doc: Document, position: lsp.Po
    return out
 end
 
+-- The occurrences of a local in its own file (main env), or nil when the
+-- symbol may be named elsewhere. symbols_by_file lists only `local`
+-- declarations, and Lua scoping keeps other files from naming those. A table
+-- key or `.name` resolving to the same declaration (`return { f = f }`, the
+-- field takes the local's function) does carry it out of the file.
+local function file_local_occurrences(workspace: Workspace, doc: Document, i: integer): {Occurrence}
+   local tr = workspace:type_report()
+   local found = occurrences_in(workspace, tr, { doc }, doc, i)
+   if not found or #found == 0 then return nil end
+   local tokens = doc.check.tokens
+   for _, o in ipairs(found) do
+      local tk = tokens[o.index]
+      if lookup.is_member_op(tokens, o.index - 1) or constructor_of_key(doc, o.index)
+            or not lookup.declaration(tr, doc.path, tk.tk, tk.y, tk.x) then
+         return nil
+      end
+   end
+   return found
+end
+
+-- Occurrences of the identifier at `position`: a local's in its file, anything
+-- else across the workspace scan.
+local function workspace_occurrences(workspace: Workspace, doc: Document, position: lsp.Position): {Occurrence}
+   local tokens, at = identifier_at(doc, position)
+   if not tokens then return nil end
+   local own = file_local_occurrences(workspace, doc, at)
+   if own then return own end
+   local scan = workspace:scan(tokens[at].tk)
+   local here: Document
+   for _, d in ipairs(scan.documents) do
+      if d.uri == doc.uri then here = d end
+   end
+   -- The scan checked this document's current text, so its tokens are the same.
+   if not here then return nil end
+   local _, i = identifier_at(here, position)
+   if not i then return nil end
+   return occurrences_in(workspace, scan.env.reporter:get_report(), scan.documents, here, i)
+end
+
 -- Find Usages, across the workspace.
 function features.references(workspace: Workspace, doc: Document, position: lsp.Position, include_declaration: boolean): {lsp.Location}
-   local found = occurrences(workspace, doc, position)
+   local found = workspace_occurrences(workspace, doc, position)
    if not found then return nil end
    local out: {lsp.Location} = json.array()
    for _, o in ipairs(found) do
@@ -361,13 +435,90 @@ end
 -- every workspace file. Empty for anything that isn't such a field.
 function features.implementation(workspace: Workspace, doc: Document, position: lsp.Position): {lsp.Location}
    local out: {lsp.Location} = json.array()
-   for _, o in ipairs(occurrences(workspace, doc, position) or {}) do
+   for _, o in ipairs(workspace_occurrences(workspace, doc, position) or {}) do
       local tokens = o.doc.check.tokens
       if is_method_body(tokens, o.index) then
          out[#out + 1] = { uri = o.doc.uri, range = token_range(tokens[o.index]) }
       end
    end
    return out
+end
+
+-- True if the occurrence gives its symbol a value: its declaration, a method
+-- body, or the target of an assignment (`x = 1`, `p.x = 1`). The first name
+-- of `a, b = 1, 2` counts as a read; telling it from a table constructor's
+-- `{ a, b = 1 }` takes more than the next token.
+local function is_write(o: Occurrence): boolean
+   local tokens = o.doc.check.tokens
+   local nxt = tokens[o.index + 1]
+   return o.declaration or is_method_body(tokens, o.index) or (nxt ~= nil and nxt.tk == "=")
+end
+
+-- Highlight usages in the file, checked in the main env: a caret move must
+-- not wait for a workspace scan.
+function features.highlights(workspace: Workspace, doc: Document, position: lsp.Position): {lsp.DocumentHighlight}
+   local _, i = identifier_at(doc, position)
+   if not i then return nil end
+   local found = occurrences_in(workspace, workspace:type_report(), { doc }, doc, i)
+   if not found then return nil end
+   local out: {lsp.DocumentHighlight} = json.array()
+   for _, o in ipairs(found) do
+      out[#out + 1] = { range = token_range(doc.check.tokens[o.index]), kind = is_write(o) and WRITE or READ }
+   end
+   return out
+end
+
+local function refuse_rename(name: string)
+   rpc.refuse("Can't rename `" .. name .. "`: it is not declared by name in the project")
+end
+
+-- Refuses (rpc.refuse) the identifier at tokens[i] unless its declaration
+-- spells its name in a workspace file. Not so for a stdlib or rock global, an
+-- implicit `self`, a field of an inferred table: renaming the uses alone would
+-- leave them dangling. Decided in the main env, without a scan, since
+-- prepareRename blocks the IDE before its dialog opens.
+local function check_renameable(workspace: Workspace, doc: Document, tokens: {Token}, i: integer)
+   local name = tokens[i].tk
+   local s = declaration_site(workspace, doc, workspace:type_report(), tokens, i)
+   local declared = s and s.own and workspace:contains(s.path) and workspace:tokens_of(s.path)
+   local d = declared and lookup.token_at(declared, s.y, s.x)
+   if not d or declared[d].tk ~= name then refuse_rename(name) end
+end
+
+function features.prepare_rename(workspace: Workspace, doc: Document, position: lsp.Position): lsp.Range
+   local tokens, i = identifier_at(doc, position)
+   if not tokens then return nil end
+   check_renameable(workspace, doc, tokens, i)
+   return token_range(tokens[i])
+end
+
+-- Renames every occurrence across the workspace. Doesn't check that the new
+-- name stays unshadowed or free in its scope.
+function features.rename(workspace: Workspace, doc: Document, position: lsp.Position, new_name: string): lsp.WorkspaceEdit
+   local tokens, i = identifier_at(doc, position)
+   if not tokens then return nil end
+   check_renameable(workspace, doc, tokens, i)
+   -- The lexer decides what a name is: one identifier token, keywords excluded.
+   local lexed, errs = tl.lex(new_name, "")
+   if #errs > 0 or #lexed ~= 2 or lexed[1].kind ~= "identifier" or lexed[1].tk ~= new_name then
+      rpc.refuse("`" .. new_name .. "` is not a valid Teal name")
+   end
+   -- A scan resolves names on its own: should it find no declaration where
+   -- the main env did, the uses alone are not renamed.
+   local found = workspace_occurrences(workspace, doc, position) or {}
+   local declared = false
+   for _, o in ipairs(found) do declared = declared or o.declaration end
+   if not declared then refuse_rename(tokens[i].tk) end
+   local changes: {string:{lsp.TextEdit}} = {}
+   for _, o in ipairs(found) do
+      local edits = changes[o.doc.uri]
+      if not edits then
+         edits = json.array()
+         changes[o.doc.uri] = edits
+      end
+      edits[#edits + 1] = { range = token_range(o.doc.check.tokens[o.index]), newText = new_name }
+   end
+   return { changes = changes }
 end
 
 -- The missing-require quick fix (ticket 04): for each `unknown type X`

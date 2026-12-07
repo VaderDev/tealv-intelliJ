@@ -103,6 +103,8 @@ requests["initialize"] = function(params: any): any
          completionProvider = { triggerCharacters = { ".", ":" }, resolveProvider = true },
          signatureHelpProvider = { triggerCharacters = { "(", "," } },
          referencesProvider = true,
+         documentHighlightProvider = true,
+         renameProvider = { prepareProvider = true },
          implementationProvider = true,
          codeActionProvider = { codeActionKinds = { "quickfix" } },
          documentFormattingProvider = true,
@@ -146,6 +148,8 @@ requests["textDocument/typeDefinition"] = positional(features.type_definition)
 requests["textDocument/implementation"] = positional(features.implementation)
 requests["textDocument/completion"] = positional(features.completion)
 requests["textDocument/signatureHelp"] = positional(features.signature_help)
+requests["textDocument/documentHighlight"] = positional(features.highlights)
+requests["textDocument/prepareRename"] = positional(features.prepare_rename)
 
 requests["completionItem/resolve"] = function(params: any): any
    if type(params) ~= "table" then return json.null end
@@ -157,6 +161,14 @@ requests["textDocument/references"] = function(params: any): any
    local include = type(p.context) == "table" and p.context.includeDeclaration == true
    return positional(function(ws: Workspace, doc: Workspace.Document, position: lsp.Position): any
       return features.references(ws, doc, position, include)
+   end)(params)
+end
+
+requests["textDocument/rename"] = function(params: any): any
+   local new_name = (params as lsp.RenameParams).newName
+   if type(new_name) ~= "string" then return json.null end
+   return positional(function(ws: Workspace, doc: Workspace.Document, position: lsp.Position): any
+      return features.rename(ws, doc, position, new_name)
    end)(params)
 end
 
@@ -257,8 +269,11 @@ local function handle(message: Message)
          rpc.respond_error(id, -32002, "server not initialized")
       else
          local ok, result = pcall(handler, params)
+         local refusal = not ok and rpc.refusal(result)
          if ok then
             rpc.respond(id, result)
+         elseif refusal then
+            rpc.respond_error(id, refusal.code, refusal.message)
          else
             log(method, " failed: ", tostring(result))
             rpc.respond_error(id, -32603, tostring(result))

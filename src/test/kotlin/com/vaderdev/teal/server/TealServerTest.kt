@@ -227,7 +227,7 @@ class TealServerTest {
     @Test
     fun `an unknown request gets a method-not-found error`() {
         start()
-        val response = request("textDocument/documentHighlight", emptyMap<String, Any>())
+        val response = request("teal/noSuchRequest", emptyMap<String, Any>())
         assertEquals(-32601, response.getAsJsonObject("error").get("code").asInt)
     }
 
@@ -352,7 +352,8 @@ class TealServerTest {
     @Test
     fun `definition on a required module's function jumps into that module`() {
         val uri = startWithGeometry()
-        assertLocation(at("textDocument/definition", uri, line = 1, character = 19), geometryUri(), line = 5, character = 0)
+        // "function M.make" -> make at 5:11
+        assertLocation(at("textDocument/definition", uri, line = 1, character = 19), geometryUri(), line = 5, character = 11)
     }
 
     @Test
@@ -578,7 +579,7 @@ class TealServerTest {
     }
 
     @Test
-    fun `references of a field access find the same field on the same type only`() {
+    fun `references of a field access find the same field on the same type only, constructor keys included`() {
         start()
         val uri = open("refs.tl", """
             local record Point
@@ -593,8 +594,8 @@ class TealServerTest {
         """.trimIndent())
         diagnosticsFor(uri)
 
-        // "print(p.x, o.x, p.x)" -> the first p.x at 8:8
-        assertEquals(listOf(8 to 8, 8 to 18), references(uri, line = 8, character = 8, includeDeclaration = false))
+        // "print(p.x, o.x, p.x)" -> the first p.x at 8:8; Point's key at 6:19, not Other's at 7:19
+        assertEquals(listOf(6 to 19, 8 to 8, 8 to 18), references(uri, line = 8, character = 8, includeDeclaration = false))
     }
 
     // --- field declarations and method bodies (.scratch/navigation, ticket 01) --------
@@ -650,7 +651,8 @@ class TealServerTest {
     @Test
     fun `references of a non-function field skip a nested record's field of the same name`() {
         val uri = startWithFields()
-        assertEquals(listOf(4 to 3, 8 to 14, 11 to 9), references(uri, line = 4, character = 3, includeDeclaration = true))
+        // "{ w = 1 }" -> the key at 10:21 sets Session's w
+        assertEquals(listOf(4 to 3, 8 to 14, 10 to 21, 11 to 9), references(uri, line = 4, character = 3, includeDeclaration = true))
     }
 
     // --- workspace-wide references (.scratch/navigation, ticket 02) -------------------
@@ -684,7 +686,7 @@ class TealServerTest {
         val uri = startWithShapes()
         // "print(sq.sides)" -> sides at 2:9
         assertEquals(
-            listOf(Triple("main.tl", 2, 9), Triple("other.tl", 1, 48), Triple("shapes.tl", 1, 3)),
+            listOf(Triple("main.tl", 1, 20), Triple("main.tl", 2, 9), Triple("other.tl", 1, 48), Triple("shapes.tl", 1, 3)),
             referencesAcross(uri, line = 2, character = 9, includeDeclaration = true),
         )
     }
@@ -704,6 +706,189 @@ class TealServerTest {
             listOf(Triple("main.tl", 2, 10), Triple("other.tl", 1, 23), Triple("shapes.tl", 0, 14), Triple("third.tl", 1, 9)),
             referencesAcross(uri, line = 2, character = 10, includeDeclaration = true),
         )
+    }
+
+    // --- highlight usages and rename (.scratch/navigation, tickets 04, 05) --------------
+
+    @Test
+    fun `initialize advertises highlight usages and rename with prepare`() {
+        val capabilities = start().getAsJsonObject("result").getAsJsonObject("capabilities")
+        assertEquals(true, capabilities.get("documentHighlightProvider").asBoolean)
+        assertEquals(true, capabilities.getAsJsonObject("renameProvider").get("prepareProvider").asBoolean)
+    }
+
+    @Test
+    fun `highlight usages marks declarations and assignments as writes, skipping a same-named local elsewhere`() {
+        start()
+        val uri = open("hl.tl", """
+            local x = 1
+            x = x + 1
+            print(x)
+            local function g(): number
+              local x = 2
+              return x
+            end
+            return g
+        """.trimIndent())
+        diagnosticsFor(uri)
+
+        val write = 3
+        val read = 2
+        assertEquals(
+            listOf(Triple(0, 6, write), Triple(1, 0, write), Triple(1, 4, read), Triple(2, 6, read)),
+            highlights(uri, line = 2, character = 6),
+        )
+    }
+
+    @Test
+    fun `highlight usages of a field marks its declaration and method body as writes`() {
+        val uri = startWithFields()
+        val write = 3
+        val read = 2
+        assertEquals(
+            listOf(Triple(5, 3, write), Triple(7, 17, write), Triple(11, 2, read)),
+            highlights(uri, line = 11, character = 2),
+        )
+    }
+
+    @Test
+    fun `highlight usages on a keyword is null`() {
+        start()
+        val uri = open("hl.tl", "local x = 1\nreturn x\n")
+        diagnosticsFor(uri)
+        assertTrue(at("textDocument/documentHighlight", uri, line = 1, character = 2).isJsonNull)
+    }
+
+    @Test
+    fun `prepare rename gives the name's range, null off a name`() {
+        start()
+        val uri = open("rn.tl", "local count = 1\nreturn count\n")
+        diagnosticsFor(uri)
+
+        val range = at("textDocument/prepareRename", uri, line = 1, character = 9).asJsonObject
+        assertEquals(1 to 7, range.getAsJsonObject("start").let { it.get("line").asInt to it.get("character").asInt })
+        assertEquals(1 to 12, range.getAsJsonObject("end").let { it.get("line").asInt to it.get("character").asInt })
+        assertTrue(at("textDocument/prepareRename", uri, line = 1, character = 2).isJsonNull)
+    }
+
+    @Test
+    fun `rename refuses a symbol declared outside the project, or not by name`() {
+        start()
+        val uri = open("rn.tl", """
+            local record R
+              n: number
+            end
+            function R:get(): number
+              return self.n
+            end
+            print(R)
+        """.trimIndent())
+        diagnosticsFor(uri)
+
+        // "print(R)" -> print at 6:0; "return self.n" -> self at 4:9
+        for ((line, character) in listOf(6 to 0, 4 to 9)) {
+            val error = renameError("textDocument/prepareRename", uri, line, character)
+            assertTrue(error.contains("not declared by name in the project"), error)
+        }
+    }
+
+    @Test
+    fun `rename of a global type edits every workspace file, but not the build dir`() {
+        val uri = startWithShapes()
+        // "local sq: Shape" -> Shape at 1:10
+        assertEquals(
+            listOf(Triple("main.tl", 1, 10), Triple("other.tl", 1, 23), Triple("shapes.tl", 0, 14)),
+            renameEdits(uri, line = 1, character = 10, newName = "Polygon"),
+        )
+    }
+
+    @Test
+    fun `rename of a module function reaches its callers in other files`() {
+        start { root ->
+            File(root, "util.tl").writeText("local M = {}\nfunction M.twice(n: integer): integer return n * 2 end\nreturn M\n")
+            File(root, "unrelated.tl").writeText("local M = {}\nreturn M\n")
+        }
+        val uri = open("main.tl", "local util = require(\"util\")\nprint(util.twice(2))\n")
+        diagnosticsFor(uri)
+
+        // "print(util.twice(2))" -> twice at 1:11, declared at "function M.twice" 1:11
+        assertTrue(at("textDocument/prepareRename", uri, line = 1, character = 11).isJsonObject)
+        assertEquals(
+            listOf(Triple("main.tl", 1, 11), Triple("util.tl", 1, 11)),
+            renameEdits(uri, line = 1, character = 11, newName = "double"),
+        )
+    }
+
+    @Test
+    fun `rename of a local leaves a table key of the same name alone`() {
+        start()
+        val uri = open("rn.tl", """
+            local record P
+              x: number
+            end
+            local x = 1
+            local p: P = { x = x }
+            print(p.x, x)
+        """.trimIndent())
+        diagnosticsFor(uri)
+
+        assertEquals(
+            listOf(Triple("rn.tl", 3, 6), Triple("rn.tl", 4, 19), Triple("rn.tl", 5, 11)),
+            renameEdits(uri, line = 3, character = 6, newName = "y"),
+        )
+    }
+
+    @Test
+    fun `rename of a local exported under its own name reaches the field's users`() {
+        val util = "local function twice(n: integer): integer return n * 2 end\nreturn { twice = twice }\n"
+        start { root ->
+            File(root, "util.tl").writeText(util)
+            File(root, "main.tl").writeText("local util = require(\"util\")\nprint(util.twice(2))\n")
+        }
+        val uri = open("util.tl", util)
+        diagnosticsFor(uri)
+
+        assertEquals(
+            listOf(Triple("main.tl", 1, 11), Triple("util.tl", 0, 15), Triple("util.tl", 1, 9), Triple("util.tl", 1, 17)),
+            renameEdits(uri, line = 0, character = 15, newName = "double"),
+        )
+    }
+
+    @Test
+    fun `rename of a local stays in its file`() {
+        // other.tl's field `twice` holds util's function, so the scan resolves it to that local.
+        val util = "local function twice() end\nreturn { run = twice }\n"
+        start { root ->
+            File(root, "util.tl").writeText(util)
+            File(root, "other.tl").writeText("local util = require(\"util\")\nlocal t = { twice = util.run }\nt.twice()\n")
+        }
+        val uri = open("util.tl", util)
+        diagnosticsFor(uri)
+
+        assertEquals(
+            listOf(Triple("util.tl", 0, 15), Triple("util.tl", 1, 15)),
+            renameEdits(uri, line = 0, character = 15, newName = "double"),
+        )
+    }
+
+    @Test
+    fun `rename of a field edits its declaration, method body, uses and constructor keys`() {
+        val uri = startWithFields()
+        assertEquals(
+            listOf(Triple("fields.tl", 4, 3), Triple("fields.tl", 8, 14), Triple("fields.tl", 10, 21), Triple("fields.tl", 11, 9)),
+            renameEdits(uri, line = 10, character = 21, newName = "width"),
+        )
+    }
+
+    @Test
+    fun `rename refuses a new name that isn't one identifier`() {
+        start()
+        val uri = open("rn.tl", "local count = 1\nreturn count\n")
+        diagnosticsFor(uri)
+        for (bad in listOf("end", "a b", "1x", "", "x.y")) {
+            val error = renameError("textDocument/rename", uri, line = 1, character = 9, newName = bad)
+            assertTrue(error.contains("not a valid Teal name"), error)
+        }
     }
 
     // --- Go to Implementation (.scratch/navigation, ticket 03) ------------------------
@@ -1211,6 +1396,38 @@ class TealServerTest {
         }.sortedWith(compareBy({ it.first }, { it.second }, { it.third }))
     }
 
+    /** Highlights as (line, character, kind), sorted. */
+    private fun highlights(uri: String, line: Int, character: Int): List<Triple<Int, Int, Int>> =
+        at("textDocument/documentHighlight", uri, line, character).asJsonArray.map {
+            val obj = it.asJsonObject
+            val start = obj.getAsJsonObject("range").getAsJsonObject("start")
+            Triple(start.get("line").asInt, start.get("character").asInt, obj.get("kind").asInt)
+        }.sortedWith(compareBy({ it.first }, { it.second }))
+
+    /** Rename edits as (file name, line, character), sorted; each must replace the old name with [newName]. */
+    private fun renameEdits(uri: String, line: Int, character: Int, newName: String): List<Triple<String, Int, Int>> {
+        val edit = at("textDocument/rename", uri, line, character, mapOf("newName" to newName)).asJsonObject
+        return edit.getAsJsonObject("changes").entrySet().flatMap { (target, edits) ->
+            edits.asJsonArray.map {
+                val obj = it.asJsonObject
+                assertEquals(newName, obj.get("newText").asString)
+                val start = obj.getAsJsonObject("range").getAsJsonObject("start")
+                Triple(File(URI(target)).name, start.get("line").asInt, start.get("character").asInt)
+            }
+        }.sortedWith(compareBy({ it.first }, { it.second }, { it.third }))
+    }
+
+    /** The error message of a rename or prepareRename the server refuses. */
+    private fun renameError(method: String, uri: String, line: Int, character: Int, newName: String = "renamed"): String {
+        val response = request(method, mapOf(
+            "textDocument" to mapOf("uri" to uri),
+            "position" to mapOf("line" to line, "character" to character),
+            "newName" to newName,
+        ))
+        assertTrue(response.has("error"), "expected an error, got $response")
+        return response.getAsJsonObject("error").get("message").asString
+    }
+
     private fun references(uri: String, line: Int, character: Int, includeDeclaration: Boolean): List<Pair<Int, Int>> {
         val response = request("textDocument/references", mapOf(
             "textDocument" to mapOf("uri" to uri),
@@ -1247,11 +1464,11 @@ class TealServerTest {
     private fun documentation(item: JsonObject): String? =
         item.getAsJsonObject("documentation")?.get("value")?.asString
 
-    private fun at(method: String, uri: String, line: Int, character: Int): JsonElement {
+    private fun at(method: String, uri: String, line: Int, character: Int, extra: Map<String, Any> = emptyMap()): JsonElement {
         val response = request(method, mapOf(
             "textDocument" to mapOf("uri" to uri),
             "position" to mapOf("line" to line, "character" to character),
-        ))
+        ) + extra)
         assertTrue(response.has("result"), "expected a result, got $response")
         return response.get("result")
     }
