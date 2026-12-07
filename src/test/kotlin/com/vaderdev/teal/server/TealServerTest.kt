@@ -524,6 +524,18 @@ class TealServerTest {
     }
 
     @Test
+    fun `Enter takes the code above from the edited text, not a statement start found before`() {
+        start()
+        val uri = open("typed.tl", "")
+        val above = "local a = 1\nlocal function f()\n   if x then\n"
+        assertEquals("$above      ", typed("$above|", "\n", uri = uri, version = 2))
+        assertEquals("$above      y()\n      ", typed("$above      y()\n|", "\n", uri = uri, version = 3))
+        // The long string now swallows `local function f()`, where the code was taken from so far.
+        val swallowed = "local a = [[\nlocal function f()\n   if x then\n      y()\n"
+        assertEquals(swallowed, typed("$swallowed|", "\n", uri = uri, version = 4))
+    }
+
+    @Test
     fun `an edit is checked at the next message, not before an on-type request`() {
         start()
         val uri = open("t.tl", "local x = 1\n")
@@ -1759,15 +1771,16 @@ class TealServerTest {
 
     /**
      * [marked] with its caret at "|", just after typing [ch], as the editor leaves it; the text once
-     * the server's on-type edits are applied. Opens the document under a fresh name each time.
+     * the server's on-type edits are applied. Opens the document under a fresh name, or changes the open
+     * [uri] to it as [version].
      */
-    private fun typed(marked: String, ch: String, insertSpaces: Boolean = true): String {
+    private fun typed(marked: String, ch: String, insertSpaces: Boolean = true, uri: String? = null, version: Int = 1): String {
         val caret = marked.indexOf('|')
         val text = marked.removeRange(caret, caret + 1)
         val before = text.substring(0, caret)
-        val uri = open("typed${nextId.get()}.tl", text)
+        val target = uri?.also { change(it, text, version) } ?: open("typed${nextId.get()}.tl", text)
         val response = request("textDocument/onTypeFormatting", mapOf(
-            "textDocument" to mapOf("uri" to uri),
+            "textDocument" to mapOf("uri" to target),
             "position" to mapOf("line" to before.count { it == '\n' }, "character" to caret - (before.lastIndexOf('\n') + 1)),
             "ch" to ch,
             "options" to mapOf("tabSize" to 3, "insertSpaces" to insertSpaces),

@@ -122,28 +122,38 @@ function syntax.table_keys(tokens: {tl.Token}, path: string): {integer:integer}
    return out
 end
 
--- Index of a statement's first token: the smallest token position in its
--- subtree. An assignment's own node sits on its `=`, a call's on its `(`.
-function syntax.first_token(tokens: {tl.Token}, at: syntax.Index, node: syntax.Node): integer
-   local first: integer
-   local function visit(n: syntax.Node)
+-- A lookup of a statement's first token index: the smallest token position in
+-- its subtree. An assignment's own node sits on its `=`, a call's on its `(`.
+-- Each subtree is walked once, not once per statement enclosing it.
+function syntax.first_tokens(tokens: {tl.Token}, at: syntax.Index): function(syntax.Node): integer
+   -- 0 for a subtree without tokens.
+   local smallest: {syntax.Node:integer} = {}
+   local function smallest_in(n: syntax.Node): integer
+      local known = smallest[n]
+      if known then return known end
       local row = n.kind and at[n.y]
-      local i = row and row[n.x]
-      if i and (not first or i < first) then first = i end
-      for _, child in ipairs(syntax.children(n)) do visit(child) end
+      local first = row and row[n.x] or 0
+      for _, child in ipairs(syntax.children(n)) do
+         local i = smallest_in(child)
+         if i > 0 and (first == 0 or i < first) then first = i end
+      end
+      smallest[n] = first
+      return first
    end
-   visit(node)
-   if not first then error("no token for a " .. tostring(node.kind) .. " statement at line " .. tostring(node.y), 0) end
-   -- Declarations sit on their name: `local x`, `local record R`, `::l::`.
-   local function before(k: integer): string
-      return tokens[first - k] and tokens[first - k].tk
+   return function(node: syntax.Node): integer
+      local first = smallest_in(node)
+      if first == 0 then error("no token for a " .. tostring(node.kind) .. " statement at line " .. tostring(node.y), 0) end
+      -- Declarations sit on their name: `local x`, `local record R`, `::l::`.
+      local function before(k: integer): string
+         return tokens[first - k] and tokens[first - k].tk
+      end
+      if DECLARATION_KEYWORDS[before(1)] and SCOPE_KEYWORDS[before(2)] then
+         first = first - 2
+      elseif SCOPE_KEYWORDS[before(1)] or (node.kind == "label" and before(1) == "::") then
+         first = first - 1
+      end
+      return first
    end
-   if DECLARATION_KEYWORDS[before(1)] and SCOPE_KEYWORDS[before(2)] then
-      first = first - 2
-   elseif SCOPE_KEYWORDS[before(1)] or (node.kind == "label" and before(1) == "::") then
-      first = first - 1
-   end
-   return first
 end
 
 return syntax

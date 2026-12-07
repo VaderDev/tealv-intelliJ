@@ -78,6 +78,7 @@ end
 local record Model
    tokens: {tl.Token}
    at: syntax.Index
+   first_token: function(Node): integer
    -- Token index by the position of its last character.
    ending_at: {integer:{integer:integer}}
    -- Innermost block and statement holding each line; no statement for a line
@@ -136,7 +137,7 @@ local function build_block(m: Model, node: Node, is_function: boolean, lo: integ
       m.stmt_of[line] = nil
    end
    local starts: {integer} = {}
-   for k, child in ipairs(node) do starts[k] = syntax.first_token(m.tokens, m.at, child) end
+   for k, child in ipairs(node) do starts[k] = m.first_token(child) end
    local terminator = m.ending_at[node.yend][node.xend]
    for k, child in ipairs(node) do
       local last = (starts[k + 1] or terminator) - 1
@@ -298,8 +299,10 @@ function breakpoints.place(text: string, path: string, lines: {integer}, env?: t
    if #lex_errors > 0 then return nil end
    local ast, errs = syntax.parse(tokens, path)
    if #errs > 0 or not ast then return nil end
+   local at = syntax.index(tokens)
    local m: Model = {
-      tokens = tokens, at = syntax.index(tokens), ending_at = {}, block_of = {}, stmt_of = {},
+      tokens = tokens, at = at, first_token = syntax.first_tokens(tokens, at),
+      ending_at = {}, block_of = {}, stmt_of = {},
       emitted = env and not is_lua and emitted_types(text, path, env) or nil,
    }
    for i, tk in ipairs(tokens) do

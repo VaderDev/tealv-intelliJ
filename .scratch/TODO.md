@@ -2,7 +2,7 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-07 (indentation while typing folded into 0.10.0: changeNotes, README, plugin.xml; `main`
+Last updated: 2026-12-07 (on-type speedups committed: memoized first tokens, cached piece start; `main`
 unpushed, 0.10.0 not uploaded yet; 0.9.1 was never uploaded).
 
 ## Next step
@@ -76,9 +76,18 @@ After those, roughly in order:
 
 ## Known gaps (decided to leave for now)
 
-- Indentation while typing in tl.tl (15k lines): median 61 ms, worst ~290 ms per Enter inside its biggest
-  top-level functions (the code taken is the whole top-level statement above the caret, plus a lex of the file);
-  under LSP4IJ's 500 ms limit. Typical files: under 5 ms.
+- Indentation while typing in tl.tl (15k lines): Enter inside its 7245-line top-level statement (line 7740) still
+  costs the lex and parse of that whole statement: median 70 ms, max ~155 ms in the container on Lua 5.5 (LuaJIT
+  32 ms), was 147 ms (61 ms on the user's machine). Statements of usual size: 0.5 ms, was 52 ms (the full-file
+  lex is gone: lexing starts at the last piece start, kept while the text up to it is unchanged). Under LSP4IJ's
+  500 ms limit. Few-ms there needs a piece smaller than the top-level statement (cached per-line block stacks).
+  **Later (user, 2026-12-07): async on-type.** LSP4IJ 0.21 blocks the EDT in a write action up to 500 ms per
+  Enter/closer (`LSPServerSideOnTypeFormattingHelper`, `future.get(500 ms)`), also while the server runs a check.
+  Plan: reproduce that freeze first (on-type sent during a check of a big file); then own Enter/typed handlers
+  calling `LSPOnTypeFormattingSupport.onTypeFormatting` without waiting, applying only if the document stamp is
+  unchanged; LSP4IJ's handler off via `LSPOnTypeFormattingFeature.isSupported`. ~100 lines Kotlin, no server change.
+  Spike first: does the support still send with the feature off; do our handlers run after TextMate's indent.
+  ADR 0001 amendment.
 - Indentation while typing takes the code from the last line starting in column 1 with a statement; in code whose
   inner lines also start there (or a long string's lines), it starts too late.
 
@@ -109,6 +118,9 @@ After those, roughly in order:
 
 In 0.10.0 too, committed after the bump (on `main`, unpushed):
 
+- **On-type speedups**: `syntax.first_tokens` walks each subtree once (was once per enclosing statement;
+  Reformat Code on tl.tl 481 -> 387 ms, breakpoints use it too); Enter lexes from the last piece start, not the
+  whole file. Same edits on tl.tl; tests green on Lua 5.5, 5.1, LuaJIT.
 - **Indentation while typing** (`format.on_type`, `textDocument/onTypeFormatting`): Enter and typed closers get
   Reformat Code's levels from the code above the caret; edits' checks deferred to the next message (ADR 0001 ninth
   amendment). Server tests green on Lua 5.5, 5.1, LuaJIT. Doc comments ticket 05 (skeleton on Enter after `---`)

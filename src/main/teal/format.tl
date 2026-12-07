@@ -89,6 +89,7 @@ local CLOSING_BRACKETS: {string:boolean} = { [")"] = true, ["}"] = true, ["]"] =
 
 local function shape_of(tokens: {tl.Token}, ast: syntax.Node): Shape
    local at = syntax.index(tokens)
+   local first_token = syntax.first_tokens(tokens, at)
    local shape: Shape = {
       binary = {}, opens = {}, statement_start = {}, tight_colons = {}, braces = {}, argument_opens = {}, openers = {},
    }
@@ -153,14 +154,14 @@ local function shape_of(tokens: {tl.Token}, ast: syntax.Node): Shape
          local i = token_at(node.name.y, node.name.x)
          if i and i > 1 and tokens[i - 1].tk == ":" then shape.tight_colons[i - 1] = true end
       elseif kind == "statements" then
-         for _, stmt in ipairs(node) do shape.statement_start[syntax.first_token(tokens, at, stmt)] = true end
+         for _, stmt in ipairs(node) do shape.statement_start[first_token(stmt)] = true end
       elseif kind == "local_macroexp" then
          -- On its name, after the keyword.
          local i = token_at(node.y, node.x)
          if i and i > 1 and tokens[i - 1].tk == "macroexp" then shape.opens[i - 1] = true end
       elseif kind == "macroexp" and node.exp then
          -- The body is one `return`, kept as its expression alone.
-         local i = syntax.first_token(tokens, at, node.exp) - 1
+         local i = first_token(node.exp) - 1
          if tokens[i].tk == "return" then shape.statement_start[i] = true end
       end
       for key, v in pairs(node as {any:any}) do
@@ -623,33 +624,81 @@ local function closes_at(line: string, x: integer, path: string): boolean
    return closed
 end
 
+-- Byte offset of each line's start, lines 1..count at most.
+local function line_offsets(text: string, count: integer): {integer}
+   local offsets: {integer} = { 1 }
+   while #offsets < count do
+      local newline = text:find("\n", offsets[#offsets], true)
+      if not newline then break end
+      table.insert(offsets, newline + 1)
+   end
+   return offsets
+end
+
+-- Line `y` without its terminator; `offsets` reaches line y + 1 where there is one.
+local function line_at(text: string, offsets: {integer}, y: integer): string
+   local next_line = offsets[y + 1]
+   local line = text:sub(offsets[y], next_line and next_line - 2 or #text)
+   return line:sub(-1) == "\r" and line:sub(1, -2) or line
+end
+
+-- Where the code for the last typed levels started, and in which text.
+-- Typing stays in one document, mostly in one statement, so its start comes
+-- up again: still valid while the text up to it is the same, as lexing reads
+-- forward only. Spares lexing all the code above it.
+local record PieceStart
+   path: string
+   text: string
+   y: integer
+   offset: integer
+end
+
+local last_start: PieceStart
+
+-- A known statement start above line `from`, else the start of the text.
+local function piece_start(text: string, path: string, from: integer): integer, integer
+   local s = last_start
+   if s and s.path == path and s.y < from then
+      -- Its own line too: an edit there may have made it no statement.
+      local line_end = s.text:find("\n", s.offset, true)
+      if line_end and text:sub(1, line_end) == s.text:sub(1, line_end) then return s.y, s.offset end
+   end
+   return 1, 1
+end
+
 -- Indent levels of lines `from`..`to`, each from the code above it alone,
 -- blocks still open: what Reformat Code gives the text once it is finished.
 -- The code taken starts at the last top-level statement above `from`, as in
 -- format_pieces. A blank line gets the level of a line continuing there;
 -- lines inside a long string or comment get none. Nil when that code has
--- a lex error or a closer without its opener.
-local function typed_levels(text: string, path: string, from: integer, to: integer): {integer:integer}
-   local tokens, errs = tl.lex(text, path)
+-- a lex error or a closer without its opener. `offsets` reaches line to + 1
+-- where there is one.
+local function typed_levels(text: string, path: string, from: integer, to: integer, offsets: {integer}): {integer:integer}
+   local start_y, start_offset = piece_start(text, path, from)
+   local next_line = offsets[to + 1]
+   local code = text:sub(start_offset, next_line and next_line - 1 or #text)
+   -- Blank lines in place of the code above keep the token positions.
+   local tokens, errs = tl.lex(("\n"):rep(start_y - 1) .. code, path)
    local first, last = 1, 0
    for i, tk in ipairs(tokens) do
-      if tk.kind == "$EOF$" or tk.y > to then break end
+      if tk.kind == "$EOF$" then break end
       if tk.y < from and starts_top_level(tk) then first = i end
       last = i
    end
    local first_y = math.min(tokens[first].y, from)
    for _, err in ipairs(errs) do
-      if err.y >= first_y and err.y <= to then return nil end
+      if err.y >= first_y then return nil end
+   end
+   -- Not the first token of the text as such: its line may open inside a comment.
+   local start = tokens[first]
+   if start.y < from and starts_top_level(start) then
+      last_start = { path = path, text = text, y = start.y, offset = offsets[start.y] }
    end
 
-   -- The comments up to `to` that precede the next token end the code.
+   -- The comments after the last token end the code.
    local piece: {tl.Token} = {}
    for i = first, last do table.insert(piece, tokens[i]) end
-   local trailing: {tl.Comment} = {}
-   for _, c in ipairs(tokens[last + 1].comments or {}) do
-      if c.y <= to then table.insert(trailing, c) end
-   end
-   table.insert(piece, { y = to + 1, x = 1, tk = "$EOF$", kind = "$EOF$", comments = trailing })
+   table.insert(piece, { y = to + 1, x = 1, tk = "$EOF$", kind = "$EOF$", comments = tokens[last + 1].comments })
 
    local shape = recovered_shape(piece, path)
    if not shape then return nil end
@@ -673,12 +722,12 @@ end
 -- closer typed first on its line (`end`, `else`, `until`, a bracket)
 -- re-indents that line. Everything else stays as typed.
 function format.on_type(text: string, path: string, y: integer, character: integer, ch: string, indent: string): {lsp.TextEdit}
-   local lines = split_lines(text)
-   local line = lines[y]
-   if not line then return {} end
+   local offsets = line_offsets(text, y + 1)
+   if not offsets[y] then return {} end
+   local line = line_at(text, offsets, y)
    local targets: {integer} = {}
    if ch == "\n" then
-      if y > 1 and starts_like_closer(lines[y - 1]) then table.insert(targets, y - 1) end
+      if y > 1 and starts_like_closer(line_at(text, offsets, y - 1)) then table.insert(targets, y - 1) end
       if line:sub(1, character):match("^[ \t]*$") then table.insert(targets, y) end
    elseif starts_like_closer(line) and closes_at(line, character, path) then
       -- A closer is ASCII, so `character` counts bytes here.
@@ -686,10 +735,10 @@ function format.on_type(text: string, path: string, y: integer, character: integ
    end
    if #targets == 0 then return {} end
 
-   local levels = typed_levels(text, path, targets[1], y)
+   local levels = typed_levels(text, path, targets[1], y, offsets)
    local edits: {lsp.TextEdit} = {}
    for _, t in ipairs(targets) do
-      local old = lines[t]:match("^[ \t]*")
+      local old = line_at(text, offsets, t):match("^[ \t]*")
       local new = levels and levels[t] and indent:rep(levels[t])
       if new and new ~= old then
          table.insert(edits, {
