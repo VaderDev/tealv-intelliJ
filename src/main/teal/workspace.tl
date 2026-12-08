@@ -19,7 +19,8 @@
 -- files mentioning the name in a second env, the scan, so the globals of
 -- files the open documents don't require never leak into their diagnostics.
 -- The scan is built on demand and dropped whenever any text it saw may have
--- changed.
+-- changed. A recheck tries texts nobody has written yet (a rename's edits) in
+-- a copy of an env, which keeps every module the new texts can't affect.
 
 local tl = require("tl")
 local Index = require("index")
@@ -80,12 +81,15 @@ local record Workspace
       text: string
    end
 
-   -- The workspace files that mention a name, open documents with their
-   -- editor text, checked together in an env of their own. Its documents are
-   -- copies, sorted by path.
+   -- Documents checked together in an env of their own: a scan (the
+   -- workspace files that mention some names, open documents with their
+   -- editor text) or a recheck. Its documents are copies, sorted by path.
    record Scan
       env: tl.Env
       documents: {Document}
+      -- The workspace as these documents read: tokens, locations and module
+      -- loads through it see their texts.
+      view: Workspace
    end
 
    root: string
@@ -105,7 +109,7 @@ local record Workspace
    -- looked up again by every check that requires them.
    modules: {string:Module}
    scanned: Scan
-   scanned_word: string -- the name `scanned` was narrowed to
+   scanned_words: string -- the names `scanned` was narrowed to, space-separated
 
    rebuild_env: function(self: Workspace)
    document_at: function(self: Workspace, path: string): Document
@@ -182,7 +186,7 @@ function Workspace.new(root: string, opts?: Workspace.Options): Workspace
 end
 
 -- While `serve` runs: the workspace whose open documents answer module
--- lookups, and where the lookups are recorded (nil for the scan's env, which
+-- lookups, and where the lookups are recorded (nil for scans and rechecks, which
 -- nothing compares later). Both nil otherwise.
 local serving: Workspace
 local recording: {string:Workspace.Module}
@@ -451,35 +455,132 @@ function Workspace:contains(path: string): boolean
    return not skip or path:sub(1, #skip) ~= skip
 end
 
--- The scan for identifier `word`: the open documents whose text has it as a
--- whole word, with that text, and the workspace files the index says mention
--- it, as on disk. A
--- file without the word holds no occurrence, and what the others require
--- still loads through tl.path; only code that leans on globals of files it
--- never requires resolves differently. A file tl can't check still
--- contributes what it could.
-function Workspace:scan(word: string): Workspace.Scan
-   if self.scanned and self.scanned_word == word then return self.scanned end
-   local pattern = "%f[%w_]" .. word .. "%f[^%w_]"
+-- Checks `documents` into `env`, modules loading as `ws` reads them. A file
+-- tl can't check still contributes what it could.
+local function check_all(ws: Workspace, env: tl.Env, documents: {Workspace.Document})
+   serve(ws, nil, function(): boolean
+      for _, d in ipairs(documents) do pcall(check_in, env, d) end
+      return true
+   end)
+end
+
+-- The scan for identifiers `words`: the open documents whose text has one of
+-- them as a whole word, with that text, and the workspace files the index
+-- says mention one, as on disk. A file without them holds no occurrence, and
+-- what the others require still loads through tl.path; only code that leans
+-- on globals of files it never requires resolves differently.
+function Workspace:scan(...: string): Workspace.Scan
+   local words = { ... }
+   local key = table.concat(words, " ")
+   if self.scanned and self.scanned_words == key then return self.scanned end
    local docs: {Workspace.Document} = {}
-   for _, d in pairs(self.documents) do
-      if d.text:find(pattern) then
-         docs[#docs + 1] = { uri = d.uri, path = d.path, text = d.text, version = d.version }
-      end
+   local taken: {string:boolean} = {}
+   local function take(u: string, path: string, text: string, version?: integer)
+      taken[file_key(path)] = true
+      docs[#docs + 1] = { uri = u, path = path, text = text, version = version }
    end
-   for _, path in ipairs(self.index:mentioning(word)) do
-      local text = not self:document_at(path) and read(path)
-      if text then docs[#docs + 1] = { uri = uri.from_path(path), path = path, text = text } end
+   for _, word in ipairs(words) do
+      local pattern = "%f[%w_]" .. word .. "%f[^%w_]"
+      for _, d in pairs(self.documents) do
+         if not taken[file_key(d.path)] and d.text:find(pattern) then take(d.uri, d.path, d.text, d.version) end
+      end
+      for _, path in ipairs(self.index:mentioning(word)) do
+         local text = not taken[file_key(path)] and not self:document_at(path) and read(path)
+         if text then take(uri.from_path(path), path, text) end
+      end
    end
    table.sort(docs, function(a: Workspace.Document, b: Workspace.Document): boolean return a.path < b.path end)
 
-   local env = serve(self, nil, function(): tl.Env
-      local fresh = new_env(self.config)
-      for _, d in ipairs(docs) do pcall(check_in, fresh, d) end
-      return fresh
-   end)
-   self.scanned, self.scanned_word = { env = env, documents = docs }, word
+   local env = serve(self, nil, function(): tl.Env return new_env(self.config) end)
+   check_all(self, env, docs)
+   self.scanned, self.scanned_words = { env = env, documents = docs, view = self }, key
    return self.scanned
+end
+
+-- `ws` with `documents` open in place of whatever it has at their paths.
+local function view_of(ws: Workspace, documents: {Workspace.Document}): Workspace
+   local view = setmetatable({} as Workspace, { __index = ws } as metatable<Workspace>)
+   view.documents = {}
+   local replaced: {string:boolean} = {}
+   for _, d in ipairs(documents) do
+      replaced[file_key(d.path)] = true
+      view.documents[d.uri] = d
+   end
+   for u, d in pairs(ws.documents) do
+      if not replaced[file_key(d.path)] then view.documents[u] = d end
+   end
+   return view
+end
+
+-- Adds to `stale` (path keys) every file `env` loaded that requires a stale
+-- one, directly or not.
+local function spread_stale(env: tl.Env, stale: {string:boolean})
+   local grew = true
+   while grew do
+      grew = false
+      for filename, result in pairs(env.loaded) do
+         if not stale[file_key(filename)] then
+            for _, dependency in pairs(result.dependencies or {}) do
+               if stale[file_key(dependency)] then
+                  stale[file_key(filename)] = true
+                  grew = true
+                  break
+               end
+            end
+         end
+      end
+   end
+end
+
+-- A copy of `base` without what came from `stale` files: their modules,
+-- checks and globals. It shares the rest, types included, so a check in the
+-- copy finds those modules loaded; its type report is its own.
+local function fork(base: tl.Env, stale: {string:boolean}): tl.Env
+   local env: tl.Env = {
+      modules = {},
+      module_filenames = {},
+      loaded = {},
+      loaded_order = {},
+      globals = {},
+      defaults = base.defaults,
+      report_types = base.report_types,
+      keep_going = base.keep_going,
+   }
+   for name, t in pairs(base.modules) do
+      local file = base.module_filenames[name]
+      if not (file and stale[file_key(file)]) then
+         env.modules[name], env.module_filenames[name] = t, file
+      end
+   end
+   for _, filename in ipairs(base.loaded_order) do
+      if not stale[file_key(filename)] then
+         env.loaded[filename] = base.loaded[filename]
+         env.loaded_order[#env.loaded_order + 1] = filename
+      end
+   end
+   for name, var in pairs(base.globals) do
+      if not (var.t and var.t.f and stale[file_key(var.t.f)]) then env.globals[name] = var end
+   end
+   return env
+end
+
+-- What-if checks (a rename's edits): `documents` hold texts as they would
+-- be, `changed` the path keys of those whose check in `base` no longer holds.
+-- Checks those and the documents requiring one, directly or not, in a fork
+-- of `base`: everything else stays loaded, so a recheck costs the changed
+-- part of the program, not the tl.tl behind every require("tl").
+function Workspace:recheck(base: tl.Env, documents: {Workspace.Document}, changed: {string:boolean}): Workspace.Scan
+   local stale: {string:boolean} = {}
+   for k in pairs(changed) do stale[k] = true end
+   spread_stale(base, stale)
+   local checked: {Workspace.Document} = {}
+   for _, d in ipairs(documents) do
+      if stale[file_key(d.path)] then checked[#checked + 1] = d end
+   end
+   local view = view_of(self, checked)
+   local env = fork(base, stale)
+   check_all(view, env, checked)
+   return { env = env, documents = checked, view = view }
 end
 
 return Workspace

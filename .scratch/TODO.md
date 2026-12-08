@@ -69,7 +69,6 @@ After those, roughly in order:
   version.
 - **Debugging, rest** (`.scratch/debugging/spec.md`, `map.md`): Teal-only debugging (plain `lua`, plugin-provided
   emmy_core). Maybe report upstream: emmylua_dap sends no `terminated` when reading from the host fails.
-- **Rename conflict check**: a new name may shadow or be shadowed.
 - **Type hierarchy** (records `is` interfaces) and **call hierarchy**.
 - **Doc comments ticket 06**: color `@param`/`@return`... via semantic tokens -> `DOC_COMMENT_TAG` (needs triage).
 - **Formatting round 3** (user asked 2026-12-06; not specified, ranked by Claude's guess at value): line breaks
@@ -100,7 +99,8 @@ After those, roughly in order:
 
 - Highlight usages counts the first name of `a, b = 1, 2` as a read.
 - Rename of a non-local scans on confirm (0.9 to 1.8 s in this repo, dominated by `third_party/tl/tl.tl`).
-  The project index took the walk and reads (about 45 ms) out of it; the check of `tl.tl` remains.
+  The project index took the walk and reads (about 45 ms) out of it; the check of `tl.tl` remains. The conflict check
+  (navigation ticket 07) adds 0.1 to 0.2 s: it re-checks only what the edits reach, `tl.tl` stays loaded.
 - The project index finds declarations in top-level statements only: the quick fix no longer finds a global
   declared inside a block (`do global record X ... end`), which its line scan did. Live rename: declined, stays the dialog.
 - macOS: a `tl` from `luarocks --local` (LUA_PATH only in shell rc files) is not seen when the IDE

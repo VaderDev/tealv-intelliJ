@@ -40,6 +40,7 @@ _Avoid_: "symbols" alone (LSP's word for the wire format), "declarations" for th
 
 **`tl` env**
 The Teal server's single `tl` environment, which every open document is checked against. It holds the project's predefined globals and caches every required module as it was loaded: an open document's editor text, else the file on disk. It is rebuilt when a require it answered would now load another file or text (checked on a save, a file change the client watches, and the plugin's settle once typing pauses), when `tlconfig.lua` changes, and after a fixed number of edits.
+Find Usages and rename check the files they search in a second env of their own (the scan). A rename tries its edits in a copy of an env (a recheck), which keeps every module the edits can't reach; it is refused when a name would then mean something else.
 
 **LSP4IJ**
 An existing, free/OSS JetBrains-family plugin ([redhat-developer/lsp4ij](https://github.com/redhat-developer/lsp4ij)) that lets any IntelliJ-platform IDE — including Community Edition — act as a generic LSP client. All IDE-side UX for the [Teal server](#teal-server)'s features is LSP4IJ's stock UX. An external dependency, not this project's own code.

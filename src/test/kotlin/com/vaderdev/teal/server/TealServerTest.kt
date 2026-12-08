@@ -1228,6 +1228,135 @@ class TealServerTest {
         }
     }
 
+    // --- rename conflict check (.scratch/navigation, ticket 07) ----------------------
+
+    private val scopes = """
+        local x = 1
+        do
+           local y = 2
+           print(x, y)
+        end
+        local function f(): integer
+           local w = 1
+           return w
+        end
+        local function g(): integer
+           local b = 2
+           return b
+        end
+        print(x, f(), g())
+    """.trimIndent() + "\n"
+
+    @Test
+    fun `rename refuses a new name an inner declaration would shadow the renamed local with`() {
+        start()
+        val uri = open("rn.tl", scopes)
+        diagnosticsFor(uri)
+        // "local x = 1" -> x at 0:6; "print(x, y)" in the do block would reach the inner y
+        assertEquals(
+            "Can't rename `x` to `y`: the `x` at rn.tl:4 would then mean the `y` declared at rn.tl:3",
+            renameError("textDocument/rename", uri, line = 0, character = 6, newName = "y"),
+        )
+    }
+
+    @Test
+    fun `rename refuses a new name whose uses the renamed local would capture`() {
+        start()
+        val uri = open("rn.tl", scopes)
+        diagnosticsFor(uri)
+        // "local y = 2" -> y at 2:9; the x of "print(x, y)" would reach it
+        assertEquals(
+            "Can't rename `y` to `x`: `x` at rn.tl:4 would then mean the renamed `y`",
+            renameError("textDocument/rename", uri, line = 2, character = 9, newName = "x"),
+        )
+    }
+
+    @Test
+    fun `rename refuses a local name already declared in the same scope`() {
+        start()
+        val uri = open("rn.tl", "local a = 1\nlocal b = 2\nprint(b)\n")
+        diagnosticsFor(uri)
+        val error = renameError("textDocument/rename", uri, line = 0, character = 6, newName = "b")
+        assertTrue(error.startsWith("Can't rename `a` to `b`: tl would then report at rn.tl:2: variable shadows"), error)
+    }
+
+    @Test
+    fun `rename refuses a field or method name the record already has`() {
+        start()
+        val uri = open("rn.tl", """
+            local record R
+               n: integer
+               m: integer
+            end
+            function R:a(): integer return self.n end
+            function R:b(): integer return self.m end
+            local r: R = { n = 1, m = 2 }
+            print(r:a(), r:b())
+            return R
+        """.trimIndent())
+        diagnosticsFor(uri)
+
+        // "n: integer" -> n at 1:3
+        val field = renameError("textDocument/rename", uri, line = 1, character = 3, newName = "m")
+        assertTrue(field.startsWith("Can't rename `n` to `m`: tl would then report at rn.tl:3: attempt to redeclare field 'm'"), field)
+        // "function R:a()" -> a at 4:11
+        assertEquals(
+            "Can't rename `a` to `b`: `b` at rn.tl:6 would then mean the renamed `a`",
+            renameError("textDocument/rename", uri, line = 4, character = 11, newName = "b"),
+        )
+    }
+
+    @Test
+    fun `rename refuses a global name another file declares`() {
+        start { root ->
+            File(root, "util.tl").writeText("global function helper(): integer return 1 end\n")
+            File(root, "other.tl").writeText("global function assist(): string return \"\" end\n")
+        }
+        val uri = open("main.tl", "require(\"util\")\nrequire(\"other\")\nprint(helper(), assist())\n")
+        diagnosticsFor(uri)
+
+        // "print(helper(), ...)" -> helper at 2:6
+        assertEquals(
+            "Can't rename `helper` to `assist`: the `helper` at main.tl:3 would then mean the `assist` declared at other.tl:1",
+            renameError("textDocument/rename", uri, line = 2, character = 6, newName = "assist"),
+        )
+        assertEquals(
+            listOf(Triple("main.tl", 2, 6), Triple("util.tl", 0, 16)),
+            renameEdits(uri, line = 2, character = 6, newName = "aid"),
+        )
+    }
+
+    @Test
+    fun `rename goes through when the new name only coincides with another function's local or another record's field`() {
+        start()
+        val uri = open("rn.tl", scopes)
+        diagnosticsFor(uri)
+        // "local w = 1" -> w at 6:9; g has its own b
+        assertEquals(
+            listOf(Triple("rn.tl", 6, 9), Triple("rn.tl", 7, 10)),
+            renameEdits(uri, line = 6, character = 9, newName = "b"),
+        )
+
+        val shapes = open("shapes.tl", """
+            local record Square
+               side: integer
+            end
+            local record Polygon
+               side: integer
+               corners: integer
+            end
+            local s: Square = { side = 2 }
+            local p: Polygon = { side = 3, corners = 3 }
+            print(s.side, p.side, p.corners)
+        """.trimIndent())
+        diagnosticsFor(shapes)
+        // "side: integer" of Square -> side at 1:3
+        assertEquals(
+            listOf(Triple("shapes.tl", 1, 3), Triple("shapes.tl", 7, 20), Triple("shapes.tl", 9, 8)),
+            renameEdits(shapes, line = 1, character = 3, newName = "corners"),
+        )
+    }
+
     // --- Go to Implementation (.scratch/navigation, ticket 03) ------------------------
 
     private val api = "global record Api\n   run: function(n: integer)\n   count: integer\nend\n"

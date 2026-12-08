@@ -25,8 +25,9 @@ From a field declaration, a call or a method body, you can reach every usage and
   main env, with writes (declaration, method body, assignment target, constructor key) told apart.
 - **Rename** (ticket 05): Find Usages' occurrences, workspace-wide, as one edit. Refused with a
   message when the symbol has no declaration by name in the workspace (stdlib or rock global,
-  implicit `self`, field of an inferred table). No conflict check. prepareRename decides in the
-  main env, without the scan, so the dialog opens at once; the scan runs on confirm.
+  implicit `self`, field of an inferred table). prepareRename decides in the main env, without
+  the scan, so the dialog opens at once; the scan runs on confirm. Amended by ticket 07: also
+  refused when the new name would change what a name means (shadowed, capturing, redeclared).
 - **Locals stay in their file** (ticket 05): Find Usages, rename and Go to Implementation skip the
   scan for a local whose every occurrence in its file is a plain use. Lua scoping keeps other files
   from naming it; a table key or `.name` resolving to it (`return { f = f }`) sends it to the scan.
@@ -46,3 +47,4 @@ From a field declaration, a call or a method body, you can reach every usage and
 4. [04: Highlight usages](issues/04-highlight-usages.md) (blocked by 02)
 5. [05: Rename](issues/05-rename.md) (blocked by 04)
 6. [06: Rename leaves callers checked against the old module](issues/06-rename-leaves-callers-stale.md) (bug, resolved)
+7. [07: Rename conflict check](issues/07-rename-conflict-check.md)

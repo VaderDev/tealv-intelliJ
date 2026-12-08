@@ -393,14 +393,15 @@ local function file_local_occurrences(workspace: Workspace, doc: Document, i: in
    return found
 end
 
--- Occurrences of the identifier at `position`: a local's in its file, anything
--- else across the workspace scan.
-local function workspace_occurrences(workspace: Workspace, doc: Document, position: lsp.Position): {Occurrence}
+-- Occurrences of the identifier at `position`, and the checked documents they
+-- were found in: a local's in its file (main env), anything else across the
+-- workspace scan, which also holds the files mentioning `also`.
+local function workspace_occurrences(workspace: Workspace, doc: Document, position: lsp.Position, also?: string): {Occurrence}, Workspace.Scan
    local tokens, at = identifier_at(doc, position)
    if not tokens then return nil end
    local own = file_local_occurrences(workspace, doc, at)
-   if own then return own end
-   local scan = workspace:scan(tokens[at].tk)
+   if own then return own, { env = workspace.env, documents = { doc }, view = workspace } end
+   local scan = workspace:scan(tokens[at].tk, also)
    local here: Document
    for _, d in ipairs(scan.documents) do
       if d.uri == doc.uri then here = d end
@@ -409,7 +410,7 @@ local function workspace_occurrences(workspace: Workspace, doc: Document, positi
    if not here then return nil end
    local _, i = identifier_at(here, position)
    if not i then return nil end
-   return occurrences_in(workspace, scan.env.reporter:get_report(), scan.documents, here, i)
+   return occurrences_in(workspace, scan.env.reporter:get_report(), scan.documents, here, i), scan
 end
 
 -- Find Usages, across the workspace.
@@ -499,8 +500,178 @@ function features.prepare_rename(workspace: Workspace, doc: Document, position: 
    return token_range(tokens[i])
 end
 
--- Renames every occurrence across the workspace. Doesn't check that the new
--- name stays unshadowed or free in its scope.
+-- "src/a.tl:12": the path as written under the root, then the line.
+local function where(workspace: Workspace, path: string, y: integer): string
+   local root = workspace.root
+   local under_root = root and path:sub(1, #root + 1) == root .. paths.SEP
+   return (under_root and path:sub(#root + 2) or path) .. ":" .. y
+end
+
+local function same_site(a: Site, b: Site): boolean
+   if not a or not b then return a == b end
+   return paths.key(a.path) == paths.key(b.path) and a.y == b.y and a.x == b.x
+end
+
+-- Columns of a rename's edits: `[path key][y]` lists the x of each.
+local type Edits = {string:{integer:{integer}}}
+
+-- `s` where it lands once `edits` change each name's length by `delta`.
+local function moved(s: Site, edits: Edits, delta: integer): Site
+   local line = s and edits[paths.key(s.path)] and edits[paths.key(s.path)][s.y]
+   if not line then return s end
+   local x = s.x
+   for _, edited in ipairs(line) do
+      if edited < s.x then x = x + delta end
+   end
+   return { path = s.path, y = s.y, x = x, own = s.own }
+end
+
+-- `doc`'s text with the tokens at `indexes` spelled `name`.
+local function renamed_text(doc: Document, indexes: {integer:boolean}, name: string): string
+   local tokens = doc.check.tokens
+   local line_starts = { 1 }
+   for start in doc.text:gmatch("\n()") do line_starts[#line_starts + 1] = start end
+   local at: {integer} = {}
+   for k in pairs(indexes) do at[#at + 1] = k end
+   table.sort(at)
+   local pieces: {string} = {}
+   local from = 1
+   for _, k in ipairs(at) do
+      local offset = line_starts[tokens[k].y] + tokens[k].x - 1
+      pieces[#pieces + 1] = doc.text:sub(from, offset - 1)
+      pieces[#pieces + 1] = name
+      from = offset + #tokens[k].tk
+   end
+   pieces[#pieces + 1] = doc.text:sub(from)
+   return table.concat(pieces)
+end
+
+-- What a rename must not add to a file's report: type errors and tl's
+-- "redeclaration" warning (a declaration shadowing another, a duplicate
+-- method). Parse errors go first, on their own (refuse_conflicts).
+local function problems(check: Workspace.Check, path: string): {tl.Error}
+   local out: {tl.Error} = {}
+   local result = check.result
+   for _, e in ipairs(result and result.type_errors or {}) do
+      if e.filename == path then out[#out + 1] = e end
+   end
+   for _, w in ipairs(result and result.warnings or {}) do
+      if w.filename == path and w.tag == "redeclaration" then out[#out + 1] = w end
+   end
+   return out
+end
+
+-- The first problem of `after` on a line that had fewer `before`. By line,
+-- since a rename moves no line and messages may quote the names.
+local function added_problem(before: {tl.Error}, after: {tl.Error}): tl.Error
+   local left: {integer:integer} = {}
+   for _, e in ipairs(before) do left[e.y] = (left[e.y] or 0) + 1 end
+   local first: tl.Error
+   for _, e in ipairs(after) do
+      left[e.y] = (left[e.y] or 0) - 1
+      if left[e.y] < 0 and (not first or e.y < first.y) then first = e end
+   end
+   return first
+end
+
+-- Refuses (rpc.refuse) a rename that changes what a name means: the renamed
+-- symbol shadowed (`x` resolving to an inner `y`), capturing (`y` resolving
+-- to the renamed `x`), or clashing in its scope. Re-resolves rather than
+-- modelling Lua's scoping: the edited texts are checked
+-- (Workspace:recheck), every renamed identifier must still reach the renamed
+-- declaration, every other one spelled like either name the place it reached
+-- before, and tl must report nothing new. `before` holds the occurrences'
+-- documents, checked; a local's is its one file.
+local function refuse_conflicts(workspace: Workspace, before: Workspace.Scan, found: {Occurrence}, new_name: string)
+   local renamed: {Document:{integer:boolean}} = {}
+   local edits: Edits = {}
+   local declaration: Site
+   local old_name: string
+   for _, o in ipairs(found) do
+      local tk = o.doc.check.tokens[o.index]
+      old_name = tk.tk
+      renamed[o.doc] = renamed[o.doc] or {}
+      renamed[o.doc][o.index] = true
+      local key = paths.key(o.doc.path)
+      edits[key] = edits[key] or {}
+      edits[key][tk.y] = edits[key][tk.y] or {}
+      table.insert(edits[key][tk.y], tk.x)
+      if o.declaration then declaration = { path = o.doc.path, y = tk.y, x = tk.x, own = true } end
+   end
+   local delta = #new_name - #old_name
+   declaration = moved(declaration, edits, delta)
+
+   local texts: {Document} = {}
+   local changed: {string:boolean} = {}
+   local before_at: {string:Document} = {}
+   for _, d in ipairs(before.documents) do
+      local text = d.text
+      if renamed[d] then
+         text = renamed_text(d, renamed[d], new_name)
+         changed[paths.key(d.path)] = true
+      end
+      before_at[paths.key(d.path)] = d
+      texts[#texts + 1] = { uri = d.uri, path = d.path, text = text, version = d.version }
+   end
+   local after = workspace:recheck(before.env, texts, changed)
+
+   local function refuse(detail: string)
+      rpc.refuse("Can't rename `" .. old_name .. "` to `" .. new_name .. "`: " .. detail)
+   end
+
+   local function report(path: string, problem: tl.Error)
+      if problem then refuse("tl would then report at " .. where(workspace, path, problem.y) .. ": " .. problem.msg) end
+   end
+
+   -- Names in a file that no longer parses resolve by guesswork, so a new
+   -- parse error comes first (a record field declared twice). Then a name
+   -- meaning another declaration, the clearest reason; one resolving to
+   -- nothing says least, so tl's other reports go before it.
+   for _, a in ipairs(after.documents) do
+      report(a.path, added_problem(before_at[paths.key(a.path)].check.parse_errors, a.check.parse_errors))
+   end
+   local unresolved: string
+   -- `what` names the identifier, now spelled `spelled`.
+   local function check(what: string, spelled: string, place: string, now: Site, expected: Site)
+      if same_site(now, expected) then return end
+      if not now then
+         unresolved = unresolved or what .. " at " .. place .. " would no longer resolve"
+      elseif same_site(now, declaration) then
+         refuse(what .. " at " .. place .. " would then mean the renamed `" .. old_name .. "`")
+      else
+         refuse(what .. " at " .. place .. " would then mean the `" .. spelled .. "` declared at "
+               .. where(workspace, now.path, now.y))
+      end
+   end
+
+   local before_report = before.env.reporter:get_report()
+   local after_report = after.env.reporter and after.env.reporter:get_report()
+   if not after_report then refuse("the renamed code doesn't check") end
+   for _, a in ipairs(after.documents) do
+      local b = before_at[paths.key(a.path)]
+      local was_tokens, tokens = b.check.tokens, a.check.tokens
+      for k, tk in ipairs(tokens) do
+         if tk.kind == "identifier" and (tk.tk == new_name or tk.tk == old_name) then
+            local now = declaration_site(after.view, a, after_report, tokens, k)
+            local place = where(workspace, a.path, tk.y)
+            if renamed[b] and renamed[b][k] then
+               check("the `" .. old_name .. "`", tk.tk, place, now, declaration)
+            else
+               local was = declaration_site(before.view, b, before_report, was_tokens, k)
+               check("`" .. tk.tk .. "`", tk.tk, place, now, moved(was, edits, delta))
+            end
+         end
+      end
+   end
+   for _, a in ipairs(after.documents) do
+      local b = before_at[paths.key(a.path)]
+      report(a.path, added_problem(problems(b.check, b.path), problems(a.check, a.path)))
+   end
+   if unresolved then refuse(unresolved) end
+end
+
+-- Renames every occurrence across the workspace, unless that changes what a
+-- name means (refuse_conflicts).
 function features.rename(workspace: Workspace, doc: Document, position: lsp.Position, new_name: string): lsp.WorkspaceEdit
    local tokens, i = identifier_at(doc, position)
    if not tokens then return nil end
@@ -512,10 +683,11 @@ function features.rename(workspace: Workspace, doc: Document, position: lsp.Posi
    end
    -- A scan resolves names on its own: should it find no declaration where
    -- the main env did, the uses alone are not renamed.
-   local found = workspace_occurrences(workspace, doc, position) or {}
+   local found, checked = workspace_occurrences(workspace, doc, position, new_name)
    local declared = false
-   for _, o in ipairs(found) do declared = declared or o.declaration end
+   for _, o in ipairs(found or {}) do declared = declared or o.declaration end
    if not declared then refuse_rename(tokens[i].tk) end
+   refuse_conflicts(workspace, checked, found, new_name)
    local changes: {string:{lsp.TextEdit}} = {}
    for _, o in ipairs(found) do
       local edits = changes[o.doc.uri]
