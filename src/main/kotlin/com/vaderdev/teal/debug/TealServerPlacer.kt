@@ -35,7 +35,7 @@ class TealServerPlacer(private val project: Project) : BreakpointPlacer {
 
     // A file outside the IDE's view (not under a content root) is read from disk
     private fun textOf(path: String): String? =
-        ReadAction.compute<String?, RuntimeException> {
+        ReadAction.nonBlocking<String?> {
             LocalFileSystem.getInstance().findFileByPath(path)?.let { FileDocumentManager.getInstance().getDocument(it)?.text }
-        } ?: runCatching { Files.readString(Path.of(path)) }.getOrNull()
+        }.executeSynchronously() ?: runCatching { Files.readString(Path.of(path)) }.getOrNull()
 }

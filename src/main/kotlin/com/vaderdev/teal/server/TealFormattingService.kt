@@ -6,7 +6,6 @@ import com.intellij.codeInsight.hint.HintUtil
 import com.intellij.formatting.service.AsyncDocumentFormattingService
 import com.intellij.formatting.service.AsyncFormattingRequest
 import com.intellij.formatting.service.FormattingService
-import com.intellij.lang.LangBundle
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
@@ -46,6 +45,9 @@ class TealFormattingService : AsyncDocumentFormattingService() {
     private companion object {
         const val HINT_MILLIS = 3000
 
+        // The platform's wording; its translations sit in the internal LangBundle, and this plugin's UI is English anyway
+        const val ALREADY_FORMATTED = "No lines changed: content is already properly formatted"
+
         /**
          * The platform's "No lines changed" hint, which it leaves out for formatters other than its own. Only in
          * the file's selected editor; a quick format (on save, say) runs unasked and stays silent.
@@ -58,9 +60,8 @@ class TealFormattingService : AsyncDocumentFormattingService() {
             ApplicationManager.getApplication().invokeLater({
                 val editor = FileEditorManager.getInstance(project).selectedTextEditor ?: return@invokeLater
                 if (FileDocumentManager.getInstance().getFile(editor.document) != file) return@invokeLater
-                val message = LangBundle.message("formatter.in.editor.message.content.already.formatted")
                 HintManagerImpl.getInstanceImpl().showEditorHint(
-                    LightweightHint(HintUtil.createSuccessLabel(message)),
+                    LightweightHint(HintUtil.createSuccessLabel(ALREADY_FORMATTED)),
                     editor,
                     HintManager.ABOVE,
                     HintManager.HIDE_BY_ANY_KEY or HintManager.HIDE_BY_TEXT_CHANGE or HintManager.HIDE_BY_SCROLLING,
