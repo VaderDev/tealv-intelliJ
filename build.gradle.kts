@@ -51,6 +51,12 @@ tasks.test {
     }
 }
 
+// Every forked JVM (tests, buildSearchableOptions, runIde) runs the platform's own system class loader, so CDS
+// can't archive app classes and prints a warning saying so on each start. Nothing to fix.
+tasks.configureEach {
+    if (this is JavaForkOptions) jvmArgs("-Xlog:cds=off")
+}
+
 /**
  * Type-checks a Teal source set and compiles it to Lua (ADR 0002) with the vendored `tl`,
  * through scripts/teal-build.lua. Needs only `lua`.
