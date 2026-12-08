@@ -132,7 +132,9 @@ After those, roughly in order:
 
 - `.build-linux/gradle-home/gradle.properties` (recreated 2026-12-08 after a container rebuild) sets `tealBuildDir`,
   `intellijPlatformCache` and `kotlin.project.persistent.dir` under this repo's `.build-linux/` and
-  `tealSearchableOptions=false`; also pass `--project-cache-dir .build-linux/project-cache`. A cold build takes ~10 min.
+  `tealSearchableOptions=false`, plus `org.gradle.java.installations.paths` at a JDK 21 under `~/.gradle/jdks` (foojay
+  can't unpack one onto the Windows drive); also pass `--project-cache-dir .build-linux/project-cache`. A cold build
+  takes ~10 min.
   Git has no identity in the container: commit with `git -c user.name=... -c user.email=...` as the history has it.
 
 - Linux builds in this container go to `.build-linux/` only:
