@@ -1,13 +1,15 @@
 package com.vaderdev.teal
 
-import com.intellij.util.containers.Interner
+import com.intellij.textmate.joni.JoniRegexFactory
+import org.jetbrains.plugins.textmate.language.TextMateConcurrentMapInterner
 import org.jetbrains.plugins.textmate.language.TextMateLanguageDescriptor
-import org.jetbrains.plugins.textmate.language.syntax.TextMateSyntaxTable
-import org.jetbrains.plugins.textmate.language.syntax.lexer.TextMateLexer
+import org.jetbrains.plugins.textmate.language.syntax.TextMateSyntaxTableBuilder
+import org.jetbrains.plugins.textmate.language.syntax.lexer.TextMateLexerCore
+import org.jetbrains.plugins.textmate.language.syntax.lexer.TextMateSyntaxMatcherImpl
+import org.jetbrains.plugins.textmate.language.syntax.selector.TextMateSelectorWeigherImpl
 import org.jetbrains.plugins.textmate.plist.JsonPlistReader
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import java.util.ArrayDeque
 
 /**
  * Runs the bundled grammar through the TextMate plugin's own lexer and checks
@@ -107,6 +109,8 @@ class TealGrammarTest {
     }
 
     private companion object {
+        const val NO_LINE_LIMIT = -1
+
         fun resource(path: String): String =
             TealGrammarTest::class.java.classLoader.getResource(path)!!.readText()
 
@@ -114,13 +118,14 @@ class TealGrammarTest {
         fun lex(text: String): List<Pair<IntRange, String>> {
             val grammar = resource("teal-textmate-bundle/syntaxes/teal.tmLanguage.json")
             val plist = grammar.byteInputStream().use { JsonPlistReader().read(it) }
-            val table = TextMateSyntaxTable()
-            val scopeName = table.loadSyntax(plist, Interner.createInterner())!!
-            val lexer = TextMateLexer(TextMateLanguageDescriptor(scopeName, table.getSyntax(scopeName)), -1)
+            val syntaxes = TextMateSyntaxTableBuilder(TextMateConcurrentMapInterner())
+            val scopeName = syntaxes.addSyntax(plist)!!
+            val descriptor = TextMateLanguageDescriptor(scopeName, syntaxes.build().getSyntax(scopeName))
+            val matcher = TextMateSyntaxMatcherImpl(JoniRegexFactory(), TextMateSelectorWeigherImpl())
+            val lexer = TextMateLexerCore(descriptor, matcher, NO_LINE_LIMIT, myStripWhitespaces = false)
             lexer.init(text, 0)
-            val queue = ArrayDeque<TextMateLexer.Token>()
-            while (lexer.currentOffset < text.length) lexer.advanceLine(queue)
-            return queue.map { token ->
+            val tokens = buildList { while (lexer.getCurrentOffset() < text.length) addAll(lexer.advanceLine {}) }
+            return tokens.map { token ->
                 var scope = token.scope
                 while (scope.scopeName == null && !scope.isEmpty) scope = scope.parent!!
                 (token.startOffset until token.endOffset) to scope.scopeName.toString()
