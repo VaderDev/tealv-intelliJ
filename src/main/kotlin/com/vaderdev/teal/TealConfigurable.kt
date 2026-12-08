@@ -41,8 +41,7 @@ class TealConfigurable : BoundConfigurable("Teal") {
         val panel = panel {
             row("Lua interpreter:") {
                 interpreter = textFieldWithBrowseButton(
-                    browseDialogTitle = "Lua Interpreter",
-                    fileChooserDescriptor = FileChooserDescriptorFactory.createSingleFileNoJarsDescriptor(),
+                    FileChooserDescriptorFactory.createSingleFileNoJarsDescriptor().withTitle("Lua Interpreter"),
                 )
                     .bindText(settings::luaInterpreter)
                     .align(AlignX.FILL)
@@ -65,8 +64,7 @@ class TealConfigurable : BoundConfigurable("Teal") {
                     val file = radioButton("tl.lua file:", Source.FILE).component
                     tlButtons[Source.FILE] = file
                     tlFile = textFieldWithBrowseButton(
-                        browseDialogTitle = "tl.lua",
-                        fileChooserDescriptor = FileChooserDescriptorFactory.createSingleFileDescriptor("lua"),
+                        FileChooserDescriptorFactory.createSingleFileDescriptor("lua").withTitle("tl.lua"),
                     )
                         .bindText(settings::tlFile)
                         .align(AlignX.FILL)

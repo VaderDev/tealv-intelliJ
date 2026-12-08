@@ -38,6 +38,8 @@ dependencies {
     testImplementation("com.google.code.gson:gson:2.11.0")
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    // The platform's test logger (2025.1+) loads JUnit 4's TestRule even under JUnit 5
+    testRuntimeOnly("junit:junit:4.13.2")
 }
 
 tasks.test {
@@ -303,5 +305,5 @@ tasks.buildSearchableOptions {
 }
 
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(21)
 }

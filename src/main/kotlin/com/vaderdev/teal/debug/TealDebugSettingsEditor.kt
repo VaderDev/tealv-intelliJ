@@ -29,8 +29,7 @@ class TealDebugSettingsEditor : SettingsEditor<TealDebugConfiguration>() {
         }
         row("Source root:") {
             sourceRoot = textFieldWithBrowseButton(
-                browseDialogTitle = "Source Root",
-                fileChooserDescriptor = FileChooserDescriptorFactory.createSingleFolderDescriptor(),
+                FileChooserDescriptorFactory.createSingleFolderDescriptor().withTitle("Source Root"),
             )
                 .align(AlignX.FILL)
                 .comment("The folder the host's package.path is relative to; absolute chunk names need none")

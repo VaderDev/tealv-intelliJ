@@ -47,7 +47,7 @@ Debugging
 
 | Dependency | Needed for | Where it comes from |
 |---|---|---|
-| An IntelliJ-based IDE, 2024.2 or newer | | IntelliJ IDEA (Community too), CLion, PyCharm... |
+| An IntelliJ-based IDE, 2025.1 or newer | | IntelliJ IDEA (Community too), CLion, PyCharm... |
 | [LSP4IJ](https://github.com/redhat-developer/lsp4ij) | All language features, debugging | JetBrains Marketplace, as a plugin dependency |
 | TextMate Bundles | Syntax highlighting | Bundled with the IDE; must stay enabled |
 | Lua 5.1 to 5.5, or LuaJIT | Running the Teal server | You: a distro package, LuaBinaries, Homebrew... |
@@ -162,7 +162,7 @@ Architecture and rationale: [ADR 0001](docs/adr/0001-lsp-client-architecture-for
 
 The Teal server is compiled to Lua at build time by [scripts/teal-build.lua](scripts/teal-build.lua) with the `tl` vendored in [third_party/tl/](third_party/tl/). Building needs:
 
-- A JDK 17 or newer to run Gradle (`JAVA_HOME` or `java` on `PATH`). The code compiles with a JDK 17 toolchain; Gradle uses an installed one or downloads it on the first build.
+- A JDK 17 or newer to run Gradle (`JAVA_HOME` or `java` on `PATH`). The code compiles with a JDK 21 toolchain (what the 2025.1 platform needs); Gradle uses an installed one or downloads it on the first build.
 - `lua` on `PATH` (`lua.exe` on Windows).
 
 ```bash
