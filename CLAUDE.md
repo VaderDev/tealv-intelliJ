@@ -20,7 +20,8 @@ to Lua. Vocabulary in `CONTEXT.md`, decisions in `docs/adr/` (read both before d
   TextMate bundle, semantic colors and the Color Scheme | Teal page, icon, spellchecker,
   `TealEnterHandler` (Enter leaves a line below for the server's edits: `{|}` splits, end of text gets one).
   `server/` also holds two document listeners: `TealClosedFileSaver` (keeps `.tl` files no
-  editor shows saved) and `TealSettleNotifier` (`teal/settle` once typing pauses, via `Debouncer`).
+  editor shows saved) and `TealSettleNotifier` (`teal/settle` once typing pauses, via `Debouncer`), plus
+  `TealFormattingService` (LSP4IJ's Reformat Code, but an unchanged result leaves the document alone).
   `debug/` - the "Teal" run configuration and LSP4IJ debug adapter (emmylua_dap), plus
   `BreakpointMover` asking the server where breakpoints go; `download/` - pinned, hash-checked
   tool downloads into the IDE system folder.
