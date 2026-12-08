@@ -2,8 +2,8 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-08 (document symbols, workspace symbols, rename conflict check; bumped to 0.12.0.
-`main` unpushed).
+Last updated: 2026-12-08 (document symbols, workspace symbols, rename conflict check; bumped to 0.12.0;
+Reformat Code no longer marks an unchanged file modified. `main` unpushed).
 
 ## Next step
 
@@ -144,6 +144,13 @@ After those, roughly in order:
   and server test failures carry the server's stderr.
 
 ## Done
+
+After the 0.12.0 bump (on `main`, unpushed; goes in the next version's change notes):
+
+- **Unchanged file stays unmodified on Reformat Code** (`TealFormattingService`, ahead of LSP4IJ's): LSP4IJ
+  passes the whole text even for no edits, and the platform's `Document.setText` counted as a change. Now an
+  unchanged result applies nothing and shows the platform's green "No lines changed" hint (3 s), which it omits
+  for external formatters. Still so in LSP4IJ 0.30.3. User checked in the IDE 2026-12-08.
 
 In 0.12.0 (2026-12-08, bump committed, on `main`, unpushed):
 
