@@ -26,6 +26,8 @@ local record syntax
       xend: integer
       body: Node
       exp: Node
+      -- A declaration's or assignment's values: an `expression_list`.
+      exps: Node
       var: Node
       op: Operator
       elide_type: boolean
@@ -165,6 +167,35 @@ function syntax.first_tokens(tokens: {tl.Token}, at: syntax.Index): function(syn
       end
       return first
    end
+end
+
+-- A lookup of a statement's last token index: the largest token position in
+-- its subtree, a block's closing `end` included. Type nodes aren't walked, so
+-- `local x: T` ends at `x`. 0 for a subtree without tokens.
+function syntax.last_tokens(at: syntax.Index): function(syntax.Node): integer
+   local largest: {syntax.Node:integer} = {}
+   -- The token covering y:x; yend/xend sit on a block's last character.
+   local function covering(y: integer, x: integer): integer
+      local row = at[y]
+      if not row then return 0 end
+      for col = x, 1, -1 do
+         if row[col] then return row[col] end
+      end
+      return 0
+   end
+   local function largest_in(n: syntax.Node): integer
+      local known = largest[n]
+      if known then return known end
+      local row = n.kind and at[n.y]
+      local last = row and row[n.x] or 0
+      if n.kind and n.yend then last = math.max(last, covering(n.yend, n.xend)) end
+      for _, child in ipairs(syntax.children(n)) do
+         last = math.max(last, largest_in(child))
+      end
+      largest[n] = last
+      return last
+   end
+   return largest_in
 end
 
 return syntax

@@ -6,6 +6,7 @@ local scripts, root = arg[1], arg[2]
 package.path = scripts .. "/?.lua;" .. package.path
 assert(require("tl_select").load(os.getenv("TEAL_SERVER_TL"), scripts .. "/bundled/tl.lua"))
 local Index = require("index")
+local outline = require("outline")
 
 local SEP = package.config:sub(1, 1)
 local WINDOWS = SEP == "\\"
@@ -113,17 +114,20 @@ return M
 ]])
 index:changed({ decls })
 local listed: {string} = {}
-for _, d in ipairs(index:declarations(decls)) do
-   listed[#listed + 1] = (d.global and "global " or "local ") .. d.kind .. " "
+outline.visit(index:outline(decls), function(d: outline.Symbol, parent: outline.Symbol)
+   listed[#listed + 1] = (parent and parent.name .. " > " or "") .. (d.global and "global " or "local ") .. d.kind .. " "
          .. (d.container and d.container .. "." or "") .. d.name .. " " .. d.y .. ":" .. d.x
-end
-eq("declarations of top-level statements, with kind, scope, container and the name's position", table.concat({
-   "global record Player 1:15", "local enum Kind 4:12", "local type Alias 7:12", "global record Shape 8:13",
-   "local record Box 11:12", "global interface Named 14:18", "local function helper 17:16",
-   "global function run 18:17", "local function Player.update 19:17", "local function Player.new 20:17",
+end)
+eq("the outline: kind, scope, container and the name's position, members under their type", table.concat({
+   "global record Player 1:15", "Player > local field name 2:4", "local enum Kind 4:12",
+   'Kind > local enum_value "a" 5:4', "local type Alias 7:12", "global record Shape 8:13",
+   "Shape > local field sides 9:4", "local record Box 11:12", "Box > local field item 12:4",
+   "global interface Named 14:18", "Named > local field name 15:4", "local function helper 17:16",
+   "global function run 18:17", "local method Player.update 19:17", "local function Player.new 20:17",
    "local function M.sub.f 21:16", "local variable M 22:7", "local variable N 22:10", "global variable count 23:8",
+   "global variable hidden 25:11",
 }, ", "), table.concat(listed, ", "))
-eq("no declarations outside the workspace", nil, index:declarations(at(".scratch/player.tl")))
+eq("no outline outside the workspace", nil, index:outline(at(".scratch/player.tl")))
 
 -- Kept current by what the client reports
 write("src/doc.tl", "-- nothing here\n")

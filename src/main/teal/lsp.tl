@@ -89,6 +89,15 @@ local record lsp
       kind: integer -- DocumentHighlightKind
    end
 
+   record DocumentSymbol
+      name: string
+      kind: integer -- SymbolKind
+      range: Range
+      -- The name, inside `range`.
+      selectionRange: Range
+      children: {DocumentSymbol}
+   end
+
    record CodeActionContext
       diagnostics: {Diagnostic}
       only: {string}

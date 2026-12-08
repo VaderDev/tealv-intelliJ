@@ -39,6 +39,7 @@ local diagnostics = require("diagnostics")
 local features = require("features")
 local format = require("format")
 local semantic = require("semantic")
+local symbols = require("symbols")
 local Workspace = require("workspace")
 
 local in_use = "tl " .. tl_version .. " (" .. tl_origin .. ")"
@@ -151,6 +152,7 @@ requests["initialize"] = function(params: any): any
          documentHighlightProvider = true,
          renameProvider = { prepareProvider = true },
          implementationProvider = true,
+         documentSymbolProvider = true,
          codeActionProvider = { codeActionKinds = { "quickfix" } },
          documentFormattingProvider = true,
          documentRangeFormattingProvider = true,
@@ -218,6 +220,12 @@ requests["textDocument/codeAction"] = function(params: any): any
    local doc = document(p.textDocument)
    if not doc then return json.array() end
    return features.code_action(workspace, doc, p.context)
+end
+
+requests["textDocument/documentSymbol"] = function(params: any): any
+   local doc = document((params as lsp.TextDocumentParams).textDocument)
+   if not doc then return json.array() end
+   return symbols.document(workspace, doc)
 end
 
 requests["textDocument/semanticTokens/full"] = function(params: any): any

@@ -231,7 +231,7 @@ local CLOSE_BRACKETS: {string:boolean} = { [")"] = true, ["}"] = true, ["]"] = t
 
 -- True if tokens[k] opens a record, interface or enum block, rather than
 -- being a name spelled `record` (`record: T`, `x.record`).
-local function opens_block(tokens: {Token}, k: integer): boolean
+function lookup.opens_block(tokens: {Token}, k: integer): boolean
    local tk, nxt, prev = tokens[k], tokens[k + 1], tokens[k - 1]
    if not BLOCK_OPENERS[tk.tk] or not nxt then return false end
    if prev and (prev.tk == "." or lookup.is_member_op(tokens, k - 1)) then return false end
@@ -239,7 +239,7 @@ local function opens_block(tokens: {Token}, k: integer): boolean
 end
 
 -- True if tokens[i] is followed by a type annotation's `:`.
-local function before_annotation(tokens: {Token}, i: integer): boolean
+function lookup.before_annotation(tokens: {Token}, i: integer): boolean
    return tokens[i + 1] ~= nil and tokens[i + 1].tk == ":" and not lookup.is_member_op(tokens, i + 1)
 end
 
@@ -249,7 +249,7 @@ end
 -- open at i: outside any record, every record passed is closed by an `end`
 -- seen first, so none is found open.
 function lookup.field_declaration_owner(tokens: {Token}, i: integer): integer
-   if not before_annotation(tokens, i) then return nil end
+   if not lookup.before_annotation(tokens, i) then return nil end
    local ends, brackets = 0, 0
    for k = i - 1, 1, -1 do
       local tk = tokens[k].tk
@@ -261,7 +261,7 @@ function lookup.field_declaration_owner(tokens: {Token}, i: integer): integer
          brackets = brackets - 1
       elseif tk == "end" then
          ends = ends + 1
-      elseif opens_block(tokens, k) then
+      elseif lookup.opens_block(tokens, k) then
          if ends == 0 then return tk ~= "enum" and k or nil end
          ends = ends - 1
       end
@@ -276,10 +276,10 @@ function lookup.field_declaration(tokens: {Token}, y: integer, x: integer, name:
    local k = lookup.token_at(tokens, y, x)
    if not k then return nil end
    for _ = 1, 3 do
-      if opens_block(tokens, k) then break end
+      if lookup.opens_block(tokens, k) then break end
       k = k + 1
    end
-   if not tokens[k] or not opens_block(tokens, k) then return nil end
+   if not tokens[k] or not lookup.opens_block(tokens, k) then return nil end
 
    local depth, brackets = 0, 0
    for j = k, #tokens do
@@ -291,10 +291,10 @@ function lookup.field_declaration(tokens: {Token}, y: integer, x: integer, name:
       elseif tk.tk == "end" then
          depth = depth - 1
          if depth == 0 then return nil end
-      elseif opens_block(tokens, j) then
+      elseif lookup.opens_block(tokens, j) then
          depth = depth + 1
       elseif depth == 1 and brackets == 0 and tk.tk == name and tk.kind == "identifier"
-            and before_annotation(tokens, j) then
+            and lookup.before_annotation(tokens, j) then
          return j
       end
    end

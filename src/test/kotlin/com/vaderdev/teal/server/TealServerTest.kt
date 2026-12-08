@@ -1336,6 +1336,19 @@ class TealServerTest {
     }
 
     @Test
+    fun `offers a module declaring the global inside a block`() {
+        start()
+        writeFile("src/engine/types.tl", "")
+        writeFile("src/entities/player.tl", "do\n  global record Player\n    name: string\n  end\nend\n")
+        val (uri, diagnostics) = openWorkspaceDocument("src/engine/run.tl", USES_PLAYER)
+
+        assertEquals(
+            listOf("Add require(\"src.entities.player\")"),
+            codeActions(uri, unknownTypeDiagnostic(diagnostics)).map { it.get("title").asString },
+        )
+    }
+
+    @Test
     fun `offers a module created after the first ask once the watcher reports it`() {
         start()
         writeFile("src/engine/types.tl", "")
@@ -1507,6 +1520,83 @@ class TealServerTest {
         val (uri, _) = openWorkspaceDocument("src/main.tl", text)
 
         assertTrue(at("textDocument/definition", uri, line = 0, character = 10).isJsonNull)
+    }
+
+    // --- document symbols (Structure view) ------------------------------------------------
+
+    @Test
+    fun `initialize advertises document symbols`() {
+        val capabilities = start().getAsJsonObject("result").getAsJsonObject("capabilities")
+        assertEquals(true, capabilities.get("documentSymbolProvider").asBoolean)
+    }
+
+    @Test
+    fun `document symbols nest type members and the functions a body declares, methods beside their record`() {
+        start()
+        val uri = open("player.tl", """
+            local record Player
+              enum State
+                "idle"
+              end
+              name: string
+              update: function(self: Player, dt: number)
+            end
+            function Player:update(dt: number)
+              local speed = 2
+              local function step() end
+            end
+            local M = {}
+            M.make = function(): Player return {} end
+            global count = 0
+            return M
+        """.trimIndent())
+
+        assertEquals(
+            listOf(
+                "Player Class 0:0-6:3 @0:13",
+                "  State Enum 1:2-3:5 @1:7",
+                "    \"idle\" EnumMember 2:4-2:10 @2:4",
+                "  name Field 4:2-4:14 @4:2",
+                "  update Method 5:2-5:44 @5:2",
+                "Player:update Method 7:0-10:3 @7:16",
+                "  step Function 9:2-9:27 @9:17",
+                "M Variable 11:0-11:12 @11:6",
+                "M.make Function 12:0-12:41 @12:2",
+                "count Variable 13:0-13:16 @13:7",
+            ),
+            documentSymbols(uri),
+        )
+    }
+
+    @Test
+    fun `document symbols follow unsaved edits and keep what a broken file still declares`() {
+        start()
+        val uri = open("edit.tl", "local function a() end\n")
+        assertEquals(listOf("a Function 0:0-0:22 @0:15"), documentSymbols(uri))
+
+        change(uri, "local function a() end\nlocal function b(\n", version = 2)
+        assertEquals("a Function 0:0-0:22 @0:15", documentSymbols(uri).first())
+    }
+
+    // Each symbol as "name Kind start-end @selection start", children indented below it.
+    private fun documentSymbols(uri: String): List<String> {
+        val kinds = mapOf(5 to "Class", 6 to "Method", 8 to "Field", 10 to "Enum", 11 to "Interface", 12 to "Function",
+            13 to "Variable", 22 to "EnumMember", 26 to "TypeParameter")
+        fun pos(p: JsonObject) = "${p.get("line").asInt}:${p.get("character").asInt}"
+        val out = mutableListOf<String>()
+        fun walk(symbols: JsonArray, indent: String) {
+            for (element in symbols) {
+                val symbol = element.asJsonObject
+                val range = symbol.getAsJsonObject("range")
+                out += indent + symbol.get("name").asString + " " + kinds.getValue(symbol.get("kind").asInt) + " " +
+                    pos(range.getAsJsonObject("start")) + "-" + pos(range.getAsJsonObject("end")) +
+                    " @" + pos(symbol.getAsJsonObject("selectionRange").getAsJsonObject("start"))
+                walk(symbol.getAsJsonArray("children"), "$indent  ")
+            }
+        }
+        walk(request("textDocument/documentSymbol", mapOf("textDocument" to mapOf("uri" to uri)))
+            .getAsJsonArray("result"), "")
+        return out
     }
 
     // --- semantic highlighting ----------------------------------------------------------

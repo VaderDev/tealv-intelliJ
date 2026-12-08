@@ -12,8 +12,8 @@ local json = require("json")
 local lsp = require("lsp")
 local rpc = require("rpc")
 local docs = require("docs")
-local type Index = require("index")
 local lookup = require("lookup")
+local outline = require("outline")
 local paths = require("paths")
 local requires = require("requires")
 local syntax = require("syntax")
@@ -528,7 +528,7 @@ function features.rename(workspace: Workspace, doc: Document, position: lsp.Posi
    return { changes = changes }
 end
 
-local TYPE_KINDS: {Index.DeclarationKind:boolean} = { record = true, interface = true, enum = true, type = true }
+local TYPE_KINDS: {outline.Kind:boolean} = { record = true, interface = true, enum = true, type = true }
 
 -- The workspace files other than doc's that declare a global type `name`.
 local function global_type_files(workspace: Workspace, doc: Document, name: string): {string}
@@ -536,12 +536,11 @@ local function global_type_files(workspace: Workspace, doc: Document, name: stri
    local here = paths.key(doc.path)
    for _, path in ipairs(workspace.index:mentioning(name)) do
       if paths.key(path) ~= here then
-         for _, d in ipairs(workspace.index:declarations(path) or {}) do
-            if d.global and d.name == name and TYPE_KINDS[d.kind] then
-               out[#out + 1] = path
-               break
-            end
-         end
+         local declares = false
+         outline.visit(workspace.index:outline(path) or {}, function(s: outline.Symbol)
+            declares = declares or (s.global and s.name == name and TYPE_KINDS[s.kind])
+         end)
+         if declares then out[#out + 1] = path end
       end
    end
    return out

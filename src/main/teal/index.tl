@@ -7,38 +7,16 @@
 -- cheaper (10 ms for this repo's 720 KB), and filtering needs no more.
 -- Declarations take a parse, so they wait until asked for, per file.
 
-local tl = require("tl")
 local paths = require("paths")
-local syntax = require("syntax")
+local outline = require("outline")
 
 local record Index
-   enum DeclarationKind
-      "record"
-      "interface"
-      "enum"
-      "type"
-      "function"
-      "variable"
-   end
-
-   -- A name one of the file's top-level statements declares.
-   record Declaration
-      name: string
-      kind: DeclarationKind
-      global: boolean
-      -- The table a function is declared on: "Player" for `function
-      -- Player:update()`, "a.b" for `function a.b.c()`; nil otherwise.
-      container: string
-      -- The name's position, 1-based as tl counts.
-      y: integer
-      x: integer
-   end
-
    record Entry
       path: string
       -- Nil while the text may have changed since they were read.
       words: {string:boolean}
-      declarations: {Declaration}
+      -- Nil until asked for: it takes a parse.
+      outline: {outline.Symbol}
    end
 
    root: string
@@ -136,7 +114,7 @@ local function refresh(self: Index)
       local entry = self.entries[k]
       local text = entry and self.text_of(entry.path)
       if text then
-         entry.words, entry.declarations = words_of(text), nil
+         entry.words, entry.outline = words_of(text), nil
       else
          self.entries[k] = nil
       end
@@ -165,69 +143,17 @@ function Index:mentioning(word: string): {string}
    return sorted_paths(self, function(entry: Index.Entry): boolean return entry.words[word] end)
 end
 
-local BODY_KINDS: {string:Index.DeclarationKind} = { record = "record", interface = "interface", enum = "enum" }
-
--- `local type T = record ... end` is as much a record as `local record T`.
-local function type_kind(tokens: {tl.Token}, at: syntax.Index, name: syntax.Node): Index.DeclarationKind
-   local i = at[name.y] and at[name.y][name.x]
-   if not i then return "type" end
-   local before = tokens[i - 1] and BODY_KINDS[tokens[i - 1].tk]
-   if before then return before end
-   local j = i + 1
-   if tokens[j].tk == "<" then
-      while tokens[j] and tokens[j].tk ~= ">" do j = j + 1 end
-      j = j + 1
-   end
-   local after = tokens[j] and tokens[j].tk == "=" and tokens[j + 1] and BODY_KINDS[tokens[j + 1].tk]
-   return after or "type"
-end
-
--- "a.b" for the owner node tl builds from `function a.b.c()`.
-local function dotted(owner: syntax.Node): string
-   if owner.kind == "op" then return dotted(owner.e1) .. "." .. dotted(owner.e2) end
-   return owner.tk
-end
-
--- Top-level statements only: a global declared inside a block is left out.
-local function declarations_in(text: string, path: string): {Index.Declaration}
-   local out: {Index.Declaration} = {}
-   local tokens = tl.lex(text, path)
-   local ast = syntax.parse(tokens, path)
-   if not ast then return out end
-   local at = syntax.index(tokens)
-   local function add(name: syntax.Node, kind: Index.DeclarationKind, global: boolean, container?: string)
-      if name and name.tk then
-         out[#out + 1] = { name = name.tk, kind = kind, global = global, container = container, y = name.y, x = name.x }
-      end
-   end
-   for _, node in ipairs(ast) do
-      local k = node.kind
-      if k == "local_type" or k == "global_type" then
-         if node.var then add(node.var, type_kind(tokens, at, node.var), k == "global_type") end
-      elseif k == "local_function" or k == "global_function" then
-         add(node.name, "function", k == "global_function")
-      elseif k == "record_function" then
-         add(node.name, "function", false, node.fn_owner and dotted(node.fn_owner))
-      elseif k == "local_declaration" or k == "global_declaration" then
-         if node.vars then
-            for _, var in ipairs(node.vars) do add(var, "variable", k == "global_declaration") end
-         end
-      end
-   end
-   return out
-end
-
--- What the workspace file at `path` declares at its top level, in text order;
--- nil for a path outside the workspace.
-function Index:declarations(path: string): {Index.Declaration}
+-- The declarations of the workspace file at `path` (outline.tl); nil for a
+-- path outside the workspace.
+function Index:outline(path: string): {outline.Symbol}
    refresh(self)
    local entry = self.entries[key(path)]
    if not entry then return nil end
-   if not entry.declarations then
+   if not entry.outline then
       local text = self.text_of(entry.path)
-      entry.declarations = text and declarations_in(text, entry.path) or {}
+      entry.outline = text and outline.of(text, entry.path) or {}
    end
-   return entry.declarations
+   return entry.outline
 end
 
 return Index

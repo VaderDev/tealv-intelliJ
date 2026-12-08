@@ -23,7 +23,7 @@ An existing third-party Language Server Protocol implementation for Teal ([teal-
 _Avoid_: "the server" (now means the [Teal server](#teal-server)).
 
 **Teal server**
-This project's own LSP server, written in Teal on top of the `tl` library, with no other dependency. It ships inside the companion plugin as Lua compiled from that Teal source, and runs with the user's `lua` interpreter. It provides all of the plugin's language intelligence: diagnostics, hover with [doc comments](#doc-comment), go-to-definition (including [require targets](#require-target)), type definition, completion, signature help, highlight usages, Find Usages, Go to Implementation, rename, the [missing-require quick fix](#missing-require-quick-fix), [semantic highlighting](#semantic-highlighting), Reformat Code (indentation and spacing, never moving code between lines) and the same indentation while typing, with the `end` a block lacks added on Enter, and for the debugger, where a breakpoint on a line that never runs stops instead (`.lua` files too).
+This project's own LSP server, written in Teal on top of the `tl` library, with no other dependency. It ships inside the companion plugin as Lua compiled from that Teal source, and runs with the user's `lua` interpreter. It provides all of the plugin's language intelligence: diagnostics, hover with [doc comments](#doc-comment), go-to-definition (including [require targets](#require-target)), type definition, completion, signature help, highlight usages, Find Usages, Go to Implementation, rename, Structure view from the file's [outline](#outline), the [missing-require quick fix](#missing-require-quick-fix), [semantic highlighting](#semantic-highlighting), Reformat Code (indentation and spacing, never moving code between lines) and the same indentation while typing, with the `end` a block lacks added on Enter, and for the debugger, where a breakpoint on a line that never runs stops instead (`.lua` files too).
 _Avoid_: "teal-language-server" (the third-party server it replaced), "the LSP" (a protocol, not a program).
 
 **workspace**
@@ -31,8 +31,12 @@ Every `.tl` file (`.d.tl` included) under the project root, minus the `build_dir
 _Avoid_: "project" (the IDE's notion, which can hold several roots), "source dir" (`source_dir` is narrower).
 
 **project index**
-The [Teal server](#teal-server)'s cached view of the [workspace](#workspace): its files, and per file the words its text has and the names its top-level statements declare. Built on first use, then kept current by what the client reports (document edits, watched file changes, folders moved with their files) instead of a walk per request. The [missing-require quick fix](#missing-require-quick-fix) and Find Usages ask it which files mention a name.
+The [Teal server](#teal-server)'s cached view of the [workspace](#workspace): its files, and per file the words its text has and its [outline](#outline). Built on first use, then kept current by what the client reports (document edits, watched file changes, folders moved with their files) instead of a walk per request. The [missing-require quick fix](#missing-require-quick-fix) and Find Usages ask it which files mention a name.
 _Avoid_: "symbol table" (tl's, per env), "cache" alone (the `tl` env caches modules too).
+
+**outline**
+A file's declarations as a tree, read from its parse tree without a type check: types with their members (fields, nested types, enum values), functions with the functions and types their bodies declare, and the file's top-level variables. Globals count wherever declared; locals only at the file's top level. A method body (`function Player:update()`) sits beside its record, not under it. Structure view shows it; the [project index](#project-index) keeps one per file for the [missing-require quick fix](#missing-require-quick-fix).
+_Avoid_: "symbols" alone (LSP's word for the wire format), "declarations" for the tree (tl's `symbols_by_file` lists declarations too, flat and per env).
 
 **`tl` env**
 The Teal server's single `tl` environment, which every open document is checked against. It holds the project's predefined globals and caches every required module as it was loaded: an open document's editor text, else the file on disk. It is rebuilt when a require it answered would now load another file or text (checked on a save, a file change the client watches, and the plugin's settle once typing pauses), when `tlconfig.lua` changes, and after a fixed number of edits.
