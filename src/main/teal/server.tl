@@ -153,6 +153,7 @@ requests["initialize"] = function(params: any): any
          renameProvider = { prepareProvider = true },
          implementationProvider = true,
          documentSymbolProvider = true,
+         workspaceSymbolProvider = true,
          codeActionProvider = { codeActionKinds = { "quickfix" } },
          documentFormattingProvider = true,
          documentRangeFormattingProvider = true,
@@ -226,6 +227,11 @@ requests["textDocument/documentSymbol"] = function(params: any): any
    local doc = document((params as lsp.TextDocumentParams).textDocument)
    if not doc then return json.array() end
    return symbols.document(workspace, doc)
+end
+
+requests["workspace/symbol"] = function(params: any): any
+   local query = (params as lsp.WorkspaceSymbolParams).query
+   return symbols.workspace(workspace, type(query) == "string" and query or "")
 end
 
 requests["textDocument/semanticTokens/full"] = function(params: any): any

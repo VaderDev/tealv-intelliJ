@@ -1728,6 +1728,83 @@ class TealServerTest {
         return out
     }
 
+    // --- workspace symbols (Go to Symbol) ------------------------------------------------
+
+    @Test
+    fun `initialize advertises workspace symbols`() {
+        val capabilities = start().getAsJsonObject("result").getAsJsonObject("capabilities")
+        assertEquals(true, capabilities.get("workspaceSymbolProvider").asBoolean)
+    }
+
+    private fun startWithPlayerSymbols(): String {
+        start { root ->
+            File(root, "player.tl").writeText("""
+                local record Player
+                  record Stats
+                    hp: integer
+                  end
+                  enum State
+                    "idle"
+                  end
+                  update: function(self: Player, dt: number)
+                end
+                function Player:update(dt: number)
+                  local function step() end
+                end
+                return Player
+            """.trimIndent() + "\n")
+            File(root, "main.tl").writeText("local function stale() end\n")
+        }
+        return open("main.tl", "local function fresh() end\n")
+    }
+
+    @Test
+    fun `workspace symbols cover closed files and open ones as edited, members with their container, no enum values`() {
+        val uri = startWithPlayerSymbols()
+        assertEquals(
+            listOf(
+                "fresh Function - main.tl@0:15-20",
+                "Player Class - player.tl@0:13-19",
+                "Stats Class Player player.tl@1:9-14",
+                "hp Field Player.Stats player.tl@2:4-6",
+                "State Enum Player player.tl@4:7-12",
+                "update Method Player player.tl@7:2-8",
+                "update Method Player player.tl@9:16-22",
+                "step Function Player:update player.tl@10:17-21",
+            ),
+            workspaceSymbols(""),
+        )
+        assertEquals(uri, workspaceSymbolsJson("fresh").single().getAsJsonObject("location").get("uri").asString)
+    }
+
+    @Test
+    fun `workspace symbols keep the names a query's letters spell in order, ignoring case and pattern syntax`() {
+        startWithPlayerSymbols()
+        assertEquals(
+            listOf("update Method Player player.tl@7:2-8", "update Method Player player.tl@9:16-22"),
+            workspaceSymbols("*uPd"),
+        )
+        assertEquals(listOf("Stats Class Player player.tl@1:9-14"), workspaceSymbols("sts"))
+        assertEquals(emptyList<String>(), workspaceSymbols("nothing"))
+    }
+
+    private fun workspaceSymbolsJson(query: String): List<JsonObject> =
+        request("workspace/symbol", mapOf("query" to query)).getAsJsonArray("result").map { it.asJsonObject }
+
+    // Each symbol as "name Kind container file@line:start-end", "-" for no container.
+    private fun workspaceSymbols(query: String): List<String> {
+        val kinds = mapOf(5 to "Class", 6 to "Method", 8 to "Field", 10 to "Enum", 12 to "Function", 13 to "Variable")
+        return workspaceSymbolsJson(query).map { symbol ->
+            val location = symbol.getAsJsonObject("location")
+            val range = location.getAsJsonObject("range")
+            val start = range.getAsJsonObject("start")
+            symbol.get("name").asString + " " + kinds.getValue(symbol.get("kind").asInt) + " " +
+                (symbol.get("containerName")?.asString ?: "-") + " " + File(URI(location.get("uri").asString)).name +
+                "@" + start.get("line").asInt + ":" + start.get("character").asInt + "-" +
+                range.getAsJsonObject("end").get("character").asInt
+        }
+    }
+
     // --- semantic highlighting ----------------------------------------------------------
 
     @Test

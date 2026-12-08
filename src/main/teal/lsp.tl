@@ -98,6 +98,14 @@ local record lsp
       children: {DocumentSymbol}
    end
 
+   record SymbolInformation
+      name: string
+      kind: integer -- SymbolKind
+      -- The name's range.
+      location: Location
+      containerName: string
+   end
+
    record CodeActionContext
       diagnostics: {Diagnostic}
       only: {string}
@@ -165,6 +173,10 @@ local record lsp
 
    record RenameParams
       newName: string
+   end
+
+   record WorkspaceSymbolParams
+      query: string
    end
 
    record CodeActionParams

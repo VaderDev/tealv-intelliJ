@@ -1,6 +1,6 @@
 # Spec: document and workspace symbols
 
-Status: ready for a build session.
+Status: done (all issues resolved).
 Glossary in [CONTEXT.md](../../CONTEXT.md) (**outline**, **project index**, **workspace**).
 
 ## Problem
