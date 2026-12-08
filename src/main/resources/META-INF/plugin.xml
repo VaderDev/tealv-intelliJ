@@ -27,7 +27,9 @@
       <code>@param</code> rendered.</li>
       <li>Go to Definition (also from a <code>require</code> string to the module's file), Go to Type Definition, Go to
       Implementation from a record field to its method bodies.</li>
-      <li>Highlight usages, Find Usages and rename across the project.</li>
+      <li>Highlight usages, Find Usages and rename across the project; a rename that would shadow or be shadowed is
+      refused.</li>
+      <li>Structure view, breadcrumbs and File Structure; Go to Symbol across the project.</li>
       <li>Alt+Enter on <code>unknown type X</code> adds the <code>require</code> of the module declaring it.</li>
       <li>Reformat Code (file or selection), the same indentation while typing, and a block's missing
       <code>end</code> added on Enter.</li>

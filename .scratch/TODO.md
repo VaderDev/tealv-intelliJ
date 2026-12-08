@@ -2,18 +2,18 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-08 (document symbols, workspace symbols, rename conflict check; all after the 0.11.1 bump.
+Last updated: 2026-12-08 (document symbols, workspace symbols, rename conflict check; bumped to 0.12.0.
 `main` unpushed).
 
 ## Next step
 
-**Release 0.11.1** (user): first Marketplace upload as a new plugin, id `com.vaderdev.teal`.
+**Release 0.12.0** (user): first Marketplace upload as a new plugin, id `com.vaderdev.teal`.
 
 1. Block closing tried in the IDE (user, 2026-12-07): works; so does Enter in `add[`. Still to try: the Enter
    refinements and attach retry below.
 2. Push `main`.
 3. `./gradlew buildPlugin` on Windows (has the settings-search index), upload
-   `build/distributions/tealv-intellij-0.11.1.zip` at plugins.jetbrains.com (Upload plugin; later versions can go
+   `build/distributions/tealv-intellij-0.12.0.zip` at plugins.jetbrains.com (Upload plugin; later versions can go
    through `publishPlugin` with a token).
 
 Not yet tried in the IDE: `local x = {|}` + Enter -> caret on an indented empty line, `}` below at the opener's level,
@@ -43,7 +43,6 @@ Release checks done for 0.10.0 (user, 2026-12-07): ticket 06 rename, Lua discove
 - Rename (Shift+F6) to a conflicting name shows the refusal (shadowed, capturing, an existing field or local); how
   LSP4IJ 0.21 shows a long message is unknown. A free name still renames, also across files.
 - Alt+Enter on `unknown type X` for a global record declared inside `do ... end` offers its module.
-- Next version bump: README feature list and `plugin.xml` `<description>` gain Structure view and Go to Symbol.
 
 ## Then
 
@@ -137,7 +136,7 @@ After those, roughly in order:
 
 ## Done
 
-After the 0.11.1 bump (2026-12-08, on `main`, unpushed):
+In 0.12.0 (2026-12-08, bump committed, on `main`, unpushed):
 
 - **Document symbols** (`.scratch/symbols/` ticket 01): `outline.tl`, a file's declarations as a tree; `symbols.tl`
   answers `textDocument/documentSymbol`. The project index caches the outline (`Index:outline`, was top-level

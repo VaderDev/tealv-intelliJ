@@ -26,10 +26,12 @@ Navigation
 - Go to Definition, also from a `require("...")` string to the module's file; Go to Type Definition.
 - Go to Implementation from a record field or method call to the method bodies that implement it, in any file.
 - Highlight usages; Find Usages across the project, also from a record field's declaration.
+- Structure view, breadcrumbs and File Structure (Ctrl+F12): records with their fields, nested types and enum values, functions, methods and the file's variables.
+- Go to Symbol and Search Everywhere find declarations in every `.tl` file of the project.
 
 Refactoring and fixes
 
-- Rename across the project.
+- Rename across the project; a new name that would change what another name means (shadowing it, or being shadowed) is refused, saying where.
 - A quick fix for `unknown type X`: Alt+Enter adds the `require` of the module that declares the global type.
 
 Formatting
