@@ -3,7 +3,7 @@
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
 Last updated: 2026-12-08 (document symbols, workspace symbols, rename conflict check; bumped to 0.12.0;
-Reformat Code no longer marks an unchanged file modified. `main` unpushed).
+Reformat Code no longer marks an unchanged file modified; Plugin Verifier fixes, now 2025.1+. `main` unpushed).
 
 ## Next step
 
@@ -14,7 +14,10 @@ Reformat Code no longer marks an unchanged file modified. `main` unpushed).
 2. Push `main`.
 3. `./gradlew buildPlugin` on Windows (has the settings-search index), upload
    `build/distributions/tealv-intellij-0.12.0.zip` at plugins.jetbrains.com (Upload plugin; later versions can go
-   through `publishPlugin` with a token).
+   through `publishPlugin` with a token). The first upload's verifier report flagged an internal API (LangBundle)
+   and deprecated calls: fixed, so 0.12.0 needs rebuilding and uploading again; since-build is now 251 (2025.1,
+   user 2026-12-08: no 2024 support needed). The experimental `DebugAdapterDescriptorFactory` warnings stay on
+   purpose: LSP4IJ's DAP API has no other entry point.
 
 Not yet tried in the IDE: `local x = {|}` + Enter -> caret on an indented empty line, `}` below at the opener's level,
 nothing splits in `-- {|}`; `cart:add("cheese",|)`, `cart:add(|)`, `cart[|]` + Enter -> caret at +2 with the closer
