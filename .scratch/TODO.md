@@ -34,7 +34,9 @@ What to try (`.scratch/formatting/spec.md`, "Indentation while typing"):
 Release checks done for 0.10.0 (user, 2026-12-07): ticket 06 rename, Lua discovery, `./gradlew runClion`,
 `./gradlew test` on Windows.
 
-**Try in the IDE, the 2026-12-08 work** (none of it seen in an IDE yet):
+**Try in the IDE, the 2026-12-08 work** (user, 2026-12-08: Structure view and breadcrumbs, Go to Symbol and rename
+work; the quick fix below still to try, with the declaring file closed and the server restarted: see the globals leak
+under Then):
 - Structure view (Alt+7), breadcrumbs, File Structure (Ctrl+F12) on a `.tl` file with a record holding an enum, a
   nested record, fields and method fields; method bodies (`function Player:update()`) beside the record; a local
   function inside a function; caret moves keep breadcrumbs in step; an edit updates the tree.
@@ -56,14 +58,21 @@ Ranked 2026-12-07 (base functionality over extras, user 2026-12-06):
    folder holding a module (Refactor | Move, and outside the IDE), then Alt+Enter on `unknown type X` offers
    the new module name; Find Usages still reaches closed files. Unverified: that LSP4IJ forwards folder
    events through the `**/*` create/delete watcher (read from its bytecode only), Windows.
-4. **Missing-require quick fix, extended** (offered 2026-12-07): today only `unknown type X` gets it.
+4. **Globals leak between open files** (found 2026-12-08, user: later): the main env is shared, so a global an
+   open file declares (`global record Point` in `src/shapes.tl`) is visible to every other open file without a
+   `require`, and stays after the file closes until the env rebuilds. `main.tl` using `Point` shows no
+   `unknown type Point` (the quick fix has nothing to fix), while `tl check main.tl` reports it. Fix: before a
+   check, hide the globals of open files the checked one doesn't require (directly or not), as the scan already
+   keeps unrequired files out; drop a file's globals on close (`forget_globals`). Test: open both, then main.tl
+   alone; close shapes.tl. Workaround meanwhile: close the declaring file and restart the server.
+5. **Missing-require quick fix, extended** (offered 2026-12-07): today only `unknown type X` gets it.
    Also `unknown variable: Player` (a global record used as a value, `Player.new()`), `global function` and
    global variables (the scan finds only `global record|enum|interface|type`), qualified `unknown type shop.Player`.
-5. **Folding and selection ranges** (`foldingRange`, `selectionRange`): `function`/`if`/`record` ... `end`
+6. **Folding and selection ranges** (`foldingRange`, `selectionRange`): `function`/`if`/`record` ... `end`
    folding, Ctrl+W extend selection. Check first what IntelliJ's TextMate support already folds.
-6. **Inlay hints** (`textDocument/inlayHint`): inferred types on `local x = ...`, loop variables, lambda
+7. **Inlay hints** (`textDocument/inlayHint`): inferred types on `local x = ...`, loop variables, lambda
    parameters; the type report has them.
-7. **CI**: GitHub Actions on Linux, Windows, macOS with Lua 5.1, 5.4, LuaJIT (`./gradlew test buildPlugin`),
+8. **CI**: GitHub Actions on Linux, Windows, macOS with Lua 5.1, 5.4, LuaJIT (`./gradlew test buildPlugin`),
     so Windows and macOS behavior stops depending on manual runs. Remote: `VaderDev/tealv-intelliJ`.
 
 After those, roughly in order:
