@@ -2,8 +2,8 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-07 (Reformat Code spacing: `.`, words, statements on a line, unary operators, `not (x)`, `;`,
-union `|`, `?`; then bumped to 0.11.1 (user). `main` unpushed).
+Last updated: 2026-12-08 (document symbols, workspace symbols, rename conflict check; all after the 0.11.1 bump.
+`main` unpushed).
 
 ## Next step
 
@@ -34,6 +34,17 @@ What to try (`.scratch/formatting/spec.md`, "Indentation while typing"):
 Release checks done for 0.10.0 (user, 2026-12-07): ticket 06 rename, Lua discovery, `./gradlew runClion`,
 `./gradlew test` on Windows.
 
+**Try in the IDE, the 2026-12-08 work** (none of it seen in an IDE yet):
+- Structure view (Alt+7), breadcrumbs, File Structure (Ctrl+F12) on a `.tl` file with a record holding an enum, a
+  nested record, fields and method fields; method bodies (`function Player:update()`) beside the record; a local
+  function inside a function; caret moves keep breadcrumbs in step; an edit updates the tree.
+- Go to Symbol (Ctrl+Alt+Shift+N) / Search Everywhere: a field, a method, a nested type of a closed file, a symbol
+  of an open file with unsaved edits; the first query after startup takes ~0.3 s here (every file's outline).
+- Rename (Shift+F6) to a conflicting name shows the refusal (shadowed, capturing, an existing field or local); how
+  LSP4IJ 0.21 shows a long message is unknown. A free name still renames, also across files.
+- Alt+Enter on `unknown type X` for a global record declared inside `do ... end` offers its module.
+- Next version bump: README feature list and `plugin.xml` `<description>` gain Structure view and Go to Symbol.
+
 ## Then
 
 Ranked 2026-12-07 (base functionality over extras, user 2026-12-06):
@@ -42,23 +53,18 @@ Ranked 2026-12-07 (base functionality over extras, user 2026-12-06):
    and `07-attach-error-messages.md`, Verify): Debug before the host starts (attaches, "Attached after ..."), Stop
    while waiting, host not running (one red line), wrong port, host killed at a breakpoint (session ends), a compound
    of `hello --debug` and "Teal" with a wait covering the build.
-3. **Document symbols** (`textDocument/documentSymbol`): Structure view, breadcrumbs, File Structure
-   popup (Ctrl+F12), all empty for `.tl` today. Records (nested), enums, interfaces, functions, methods,
-   top-level locals; names and positions are in tl's type report / `symbols_by_file`.
-4. **Try the project index in the IDE** (`.scratch/project-index/`, on `main`): move a
+3. **Try the project index in the IDE** (`.scratch/project-index/`, on `main`): move a
    folder holding a module (Refactor | Move, and outside the IDE), then Alt+Enter on `unknown type X` offers
    the new module name; Find Usages still reaches closed files. Unverified: that LSP4IJ forwards folder
    events through the `**/*` create/delete watcher (read from its bytecode only), Windows.
-5. **Workspace symbols** (`workspace/symbol`): Go to Symbol / Search Everywhere for `.tl`, from the project
-   index's declarations (`Index:declarations`; top-level only so far: add nested types and record fields).
-6. **Missing-require quick fix, extended** (offered 2026-12-07): today only `unknown type X` gets it.
+4. **Missing-require quick fix, extended** (offered 2026-12-07): today only `unknown type X` gets it.
    Also `unknown variable: Player` (a global record used as a value, `Player.new()`), `global function` and
    global variables (the scan finds only `global record|enum|interface|type`), qualified `unknown type shop.Player`.
-7. **Folding and selection ranges** (`foldingRange`, `selectionRange`): `function`/`if`/`record` ... `end`
+5. **Folding and selection ranges** (`foldingRange`, `selectionRange`): `function`/`if`/`record` ... `end`
    folding, Ctrl+W extend selection. Check first what IntelliJ's TextMate support already folds.
-8. **Inlay hints** (`textDocument/inlayHint`): inferred types on `local x = ...`, loop variables, lambda
+6. **Inlay hints** (`textDocument/inlayHint`): inferred types on `local x = ...`, loop variables, lambda
    parameters; the type report has them.
-9. **CI**: GitHub Actions on Linux, Windows, macOS with Lua 5.1, 5.4, LuaJIT (`./gradlew test buildPlugin`),
+7. **CI**: GitHub Actions on Linux, Windows, macOS with Lua 5.1, 5.4, LuaJIT (`./gradlew test buildPlugin`),
     so Windows and macOS behavior stops depending on manual runs. Remote: `VaderDev/tealv-intelliJ`.
 
 After those, roughly in order:
@@ -101,8 +107,9 @@ After those, roughly in order:
 - Rename of a non-local scans on confirm (0.9 to 1.8 s in this repo, dominated by `third_party/tl/tl.tl`).
   The project index took the walk and reads (about 45 ms) out of it; the check of `tl.tl` remains. The conflict check
   (navigation ticket 07) adds 0.1 to 0.2 s: it re-checks only what the edits reach, `tl.tl` stays loaded.
-- The project index finds declarations in top-level statements only: the quick fix no longer finds a global
-  declared inside a block (`do global record X ... end`), which its line scan did. Live rename: declined, stays the dialog.
+- Live rename: declined, stays the dialog.
+- Go to Symbol: LSP4IJ 0.21 ignores `containerName` and matches the bare name, so `Player.update` finds nothing;
+  `update` does. The outline of tl.tl costs ~0.2 s (twice its parse), paid once per change of the file.
 - macOS: a `tl` from `luarocks --local` (LUA_PATH only in shell rc files) is not seen when the IDE
   starts from the Dock; the server quietly uses the bundled tl. Workaround: the "tl.lua file" setting.
 - Unexplained: `TealServerConnectionProviderTest` passed on Windows before the LSP line-ending fix
@@ -112,9 +119,10 @@ After those, roughly in order:
 
 ## Working notes
 
-- `.build-linux/gradle-home/gradle.properties` still points at `/home/agent/project/teal-intellij-v/.build-linux/`
-  (the folder before the rename), so container builds and test results land there. Works; fix the paths when a cold
-  cache rebuild is acceptable.
+- `.build-linux/gradle-home/gradle.properties` (recreated 2026-12-08 after a container rebuild) sets `tealBuildDir`,
+  `intellijPlatformCache` and `kotlin.project.persistent.dir` under this repo's `.build-linux/` and
+  `tealSearchableOptions=false`; also pass `--project-cache-dir .build-linux/project-cache`. A cold build takes ~10 min.
+  Git has no identity in the container: commit with `git -c user.name=... -c user.email=...` as the history has it.
 
 - Linux builds in this container go to `.build-linux/` only:
   `GRADLE_USER_HOME=$PWD/.build-linux/gradle-home ./gradlew test buildPlugin`.
@@ -128,6 +136,18 @@ After those, roughly in order:
   and server test failures carry the server's stderr.
 
 ## Done
+
+After the 0.11.1 bump (2026-12-08, on `main`, unpushed):
+
+- **Document symbols** (`.scratch/symbols/` ticket 01): `outline.tl`, a file's declarations as a tree; `symbols.tl`
+  answers `textDocument/documentSymbol`. The project index caches the outline (`Index:outline`, was top-level
+  `Index:declarations`), so the quick fix finds a global declared inside a block again.
+- **Workspace symbols** (ticket 02): `workspace/symbol` over every file's outline; loose subsequence filter, the IDE
+  re-matches and ranks.
+- **Rename conflict check** (`.scratch/navigation/issues/07-rename-conflict-check.md`): the edited texts are
+  re-checked in a fork of the env (`Workspace:recheck`); refused when a name would resolve elsewhere or tl reports
+  something new (a `redeclaration` too, so adding shadowing alone is refused).
+- Server tests green on Lua 5.5, 5.1, LuaJIT (128 `TealServerTest`); not tried in the IDE.
 
 In 0.10.0 too, committed after the bump (on `main`, unpushed):
 
