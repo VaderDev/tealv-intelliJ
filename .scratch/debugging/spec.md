@@ -79,6 +79,8 @@ does. The first time, the plugin fetches the debug adapter by itself. No EmmyLua
   for the IDE (the reference repo's VS Code task reads the socket table for the same reason).
   Amended 2026-12-07 (ticket 10): a refused attach is retried for the configuration's "Wait for the host" (10 s by
   default), so a CLion compound configuration can start host and debugger together; ticket 06 is superseded.
+  Amended 2026-12-09: the wait is an IDE setting (Settings | Teal), a configuration may override it, and either may
+  wait until stopped.
 - **Source mapping.** A host names a chunk after the path it loaded (`@D:/.../scripts/hello-teal.tl` in the
   reference host, `@./scripts/foo.tl` under a plain `tl.loader()` with a relative `package.path`). Breakpoints match
   by path suffix whatever the root; frames take an absolute name as is and resolve a relative one against the source

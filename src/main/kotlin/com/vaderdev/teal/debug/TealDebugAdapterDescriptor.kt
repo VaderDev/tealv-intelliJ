@@ -19,6 +19,7 @@ import com.redhat.devtools.lsp4ij.dap.descriptors.DebugAdapterDescriptor
 import com.redhat.devtools.lsp4ij.dap.descriptors.ServerReadyConfig
 import com.redhat.devtools.lsp4ij.settings.ServerTrace
 import com.vaderdev.teal.Retry
+import com.vaderdev.teal.TealSettings
 import org.eclipse.lsp4j.debug.services.IDebugProtocolServer
 import org.eclipse.lsp4j.jsonrpc.Launcher
 import org.eclipse.lsp4j.jsonrpc.MessageConsumer
@@ -49,8 +50,10 @@ class TealDebugAdapterDescriptor(
 ) : DebugAdapterDescriptor(options, environment, serverDefinition) {
 
     // A generic LSP4IJ DAP configuration may name this adapter too; it gets the defaults
-    private val endpoint: HostEndpoint =
-        (options as? TealDebugOptions)?.endpoint() ?: HostEndpoint(sourceRoot = environment.project.basePath)
+    private val endpoint: HostEndpoint = TealSettings.getInstance().hostWait.let { ideWait ->
+        (options as? TealDebugOptions)?.endpoint(ideWait)
+            ?: HostEndpoint(sourceRoot = environment.project.basePath, waitSeconds = ideWait)
+    }
 
     private val server = TealDebugServer(environment.project)
 
@@ -158,13 +161,14 @@ class TealDebugAdapterDescriptor(
 
         private fun attach(server: IDebugProtocolServer, args: Map<String, Any>): CompletableFuture<Void> {
             attachStart = System.nanoTime()
-            val retry = Retry(windowMillis = endpoint.waitSeconds * 1000L, pauseMillis = ATTACH_PAUSE_MILLIS)
+            val wait = endpoint.waitSeconds
+            val retry = Retry(windowMillis = wait?.let { it * 1000L }, pauseMillis = ATTACH_PAUSE_MILLIS)
             return retry.run(
                 retryable = { HostConnectionError.of(it.message) == HostConnectionError.REFUSED },
                 onRetry = {
                     if (waited.compareAndSet(false, true)) {
                         process.print(
-                            "Waiting for the host application at $address (up to ${endpoint.waitSeconds} s)...",
+                            "Waiting for the host application at $address (${HostEndpoint.describeWait(wait)})...",
                             SYSTEM_OUTPUT,
                         )
                     }

@@ -55,23 +55,48 @@ class TealDebugAdapterTest {
 
     @Test
     fun `a new configuration attaches to 127_0_0_1 9966, blanks fall back to the defaults`() {
-        assertEquals(HostEndpoint("127.0.0.1", 9966, null), TealDebugOptions().endpoint())
+        assertEquals(HostEndpoint("127.0.0.1", 9966, null), TealDebugOptions().endpoint(10))
 
         val options = TealDebugOptions().apply {
             host = "  "
             port = 9000
             sourceRoot = " /work/teal "
         }
-        assertEquals(HostEndpoint("127.0.0.1", 9000, "/work/teal"), options.endpoint())
-        assertNull(TealDebugOptions().apply { sourceRoot = " " }.endpoint().sourceRoot)
+        assertEquals(HostEndpoint("127.0.0.1", 9000, "/work/teal"), options.endpoint(10))
+        assertNull(TealDebugOptions().apply { sourceRoot = " " }.endpoint(10).sourceRoot)
     }
 
     @Test
-    fun `the host is waited for 10 s by default, a negative wait is refused`() {
-        assertEquals(10, TealDebugOptions().endpoint().waitSeconds)
-        assertEquals(0, TealDebugOptions().apply { waitSeconds = 0 }.endpoint().waitSeconds)
+    fun `a new configuration waits as the IDE says, a negative wait is refused`() {
+        assertEquals(10, TealDebugOptions().endpoint(10).waitSeconds)
+        assertNull(TealDebugOptions().endpoint(null).waitSeconds)
+        assertEquals(30, TealDebugOptions().apply { waitSeconds = 0 }.endpoint(30).waitSeconds)
         assertNull(HostEndpoint(waitSeconds = 0).problem())
+        assertNull(HostEndpoint(waitSeconds = null).problem())
         assertEquals("Wait for the host must be 0 seconds or more", HostEndpoint(waitSeconds = -1).problem())
+    }
+
+    @Test
+    fun `a configuration off the IDE settings waits its own seconds, or until stopped whatever they hold`() {
+        val options = TealDebugOptions().apply {
+            useIdeWait = false
+            waitSeconds = 0
+        }
+        assertEquals(0, options.endpoint(30).waitSeconds)
+
+        options.apply {
+            waitSeconds = -1
+            waitUntilStopped = true
+        }
+        assertNull(options.endpoint(30).waitSeconds)
+        assertNull(options.endpoint(30).problem())
+        assertEquals(-1, options.apply { waitUntilStopped = false }.endpoint(30).waitSeconds)
+    }
+
+    @Test
+    fun `the console and the settings describe a wait`() {
+        assertEquals("up to 10 s", HostEndpoint.describeWait(10))
+        assertEquals("until stopped", HostEndpoint.describeWait(null))
     }
 
     @Test

@@ -57,7 +57,7 @@ Debugging
 
 ## Configuration
 
-Settings | Languages & Frameworks | Teal holds the plugin's two settings. Below them a status line shows what is in use right now, for example `lua5.4 at /usr/bin: Lua 5.4; tl 0.24.8 (bundled)`, or why the server can't start. Apply restarts the server in every open project.
+Settings | Languages & Frameworks | Teal holds the server's two settings. Below them a status line shows what is in use right now, for example `lua5.4 at /usr/bin: Lua 5.4; tl 0.24.8 (bundled)`, or why the server can't start. Changing either restarts the server in every open project. The page also holds the debugger's [Wait for the host](#debugging).
 
 ### Lua interpreter
 
@@ -142,7 +142,7 @@ The run configuration's options:
 | Host | `127.0.0.1` | The address the host's `tcpListen` binds. Use `localhost` only for a host listening on IPv6: emmylua_dap resolves it to `::1`. |
 | Port | `9966` | The port given to `tcpListen`; 9966 is the EmmyLua convention. |
 | Source root | The project root | The folder relative chunk names resolve against, usually where the host's `package.path` starts. Absolute chunk names need none. |
-| Wait for the host | 10 s | How long a refused connection is retried. 0 tries once. |
+| Wait for the host | Use IDE settings | How long a refused connection is retried. 0 tries once; **Until stopped** keeps trying until the session is stopped. The IDE's wait (10 s at first) is in Settings \| Languages & Frameworks \| Teal; untick **Use IDE settings** to give a host its own. |
 
 The first Debug downloads the debug adapter, [emmylua_dap](https://github.com/EmmyLuaLs/emmylua_dap) 0.5.0 (MIT), from its GitHub release, checks its SHA-256 and unpacks it into `<IDE system folder>/teal/emmylua_dap-0.5.0-<platform>/`, for example `emmylua_dap-0.5.0-win32-x64`. Offline, put `emmylua_dap` (`emmylua_dap.exe` on Windows) from that release into that folder by hand; the error message names both.
 

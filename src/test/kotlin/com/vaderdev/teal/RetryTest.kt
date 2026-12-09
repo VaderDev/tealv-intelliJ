@@ -18,7 +18,7 @@ class RetryTest {
     private val attempts = mutableListOf<Long>()
     private val retried = mutableListOf<Throwable>()
 
-    private fun retry(windowMillis: Long) = Retry(
+    private fun retry(windowMillis: Long?) = Retry(
         windowMillis = windowMillis,
         pauseMillis = 250,
         clock = { now },
@@ -40,7 +40,7 @@ class RetryTest {
     }
 
     /** Runs attempts that fail with [failures] in turn, then succeed with "attached". */
-    private fun run(windowMillis: Long, vararg failures: Throwable): CompletableFuture<String> {
+    private fun run(windowMillis: Long?, vararg failures: Throwable): CompletableFuture<String> {
         val pending = ArrayDeque(failures.toList())
         return retry(windowMillis).run(retryable = { it is Refused }, onRetry = { retried += it }) {
             attempts += now
@@ -78,6 +78,17 @@ class RetryTest {
         assertEquals(listOf(0L), attempts)
         assertTrue(failureOf(result) is Refused)
         assertTrue(tasks.isEmpty())
+    }
+
+    @Test
+    fun `without a window, attempts go on until one succeeds`() {
+        val result = run(null, *Array(400) { Refused() })
+        advanceTo(99_750)
+        assertFalse(result.isDone)
+
+        advanceTo(100_000)
+        assertEquals("attached", result.join())
+        assertEquals(401, attempts.size)
     }
 
     @Test

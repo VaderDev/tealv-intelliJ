@@ -2,8 +2,10 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-08 (document symbols, workspace symbols, rename conflict check; bumped to 0.12.0;
-Reformat Code no longer marks an unchanged file modified; Plugin Verifier fixes, now 2025.1+. `main` unpushed).
+Last updated: 2026-12-09 (debugger hover over literals; the attach wait moved to Settings | Teal with a
+per-configuration override and "until stopped". `main` unpushed).
+Earlier, 2026-12-08: document symbols, workspace symbols, rename conflict check; bumped to 0.12.0; Reformat Code
+no longer marks an unchanged file modified; Plugin Verifier fixes, now 2025.1+.
 
 ## Next step
 
@@ -56,7 +58,9 @@ Ranked 2026-12-07 (base functionality over extras, user 2026-12-06):
 2. **Try the attach retry and the attach messages in CLion** (user; `.scratch/debugging/issues/10-retry-the-attach.md`
    and `07-attach-error-messages.md`, Verify): Debug before the host starts (attaches, "Attached after ..."), Stop
    while waiting, host not running (one red line), wrong port, host killed at a breakpoint (session ends), a compound
-   of `hello --debug` and "Teal" with a wait covering the build.
+   of `hello --debug` and "Teal" with a wait covering the build. Also the 2026-12-09 settings: the Debugger group in
+   Settings | Teal, "Use IDE settings (up to 10 s)" in the configuration and its override, Until stopped on both
+   (console "(until stopped)", Stop ends it).
 3. **Try the project index in the IDE** (`.scratch/project-index/`, on `main`): move a
    folder holding a module (Refactor | Move, and outside the IDE), then Alt+Enter on `unknown type X` offers
    the new module name; Find Usages still reaches closed files. Unverified: that LSP4IJ forwards folder
@@ -151,6 +155,12 @@ After those, roughly in order:
 ## Done
 
 After the 0.12.0 bump (on `main`, unpushed; goes in the next version's change notes):
+
+- **Attach wait in the IDE settings** (debugging ticket 10, comment 2026-12-09): Settings | Languages & Frameworks |
+  Teal has a Debugger group with "Wait for the host" (seconds, or Until stopped); a "Teal" configuration ticks "Use
+  IDE settings" by default and may override with its own seconds or Until stopped. Existing configurations follow
+  the IDE wait now. Apply on Settings | Teal restarts the servers only when the interpreter or tl library changed.
+  226 tests green; not tried in the IDE.
 
 - **Unchanged file stays unmodified on Reformat Code** (`TealFormattingService`, ahead of LSP4IJ's): LSP4IJ
   passes the whole text even for no edits, and the platform's `Document.setText` counted as a change. Now an

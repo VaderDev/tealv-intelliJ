@@ -21,6 +21,9 @@ tries again until the configuration's wait ends, instead of ending at once. Buil
 - **A field, default 10 s** (user, 2026-12-07): long enough values cover a CLion compound whose host builds before
   it runs. Ticket 06 (polling the socket table) is superseded: wontfix.
 - 250 ms between attempts; no attempt starts after the wait.
+- **The wait is an IDE setting, overridable per configuration** (user, 2026-12-09): Settings | Languages &
+  Frameworks | Teal, Debugger, holds it; a configuration ticks "Use IDE settings" by default and may set its own.
+  Either side can wait **until stopped**. One place to edit, a host that builds first still gets its own.
 
 ## Verify
 
@@ -51,3 +54,14 @@ tries again until the configuration's wait ends, instead of ending at once. Buil
   `./gradlew test buildPlugin compileTeal` passes, 190 tests, none skipped.
 - **Not verified:** a real emmylua_dap answering repeated `launch` requests (read in its source, not run: the sandbox
   refuses it), and everything in the IDE (Verify, User steps).
+
+**2026-12-09: wait moved to the IDE settings, until stopped added.**
+- `Retry` takes a null window: retries until cancelled. `HostEndpoint.waitSeconds` null = until stopped;
+  `describeWait` words it for the console and the editor ("up to 10 s", "until stopped").
+- `TealSettings.hostWaitSeconds` / `hostWaitUntilStopped` (Settings | Teal, Debugger group);
+  `TealDebugOptions.useIdeWait` (default true) over its own `waitSeconds` / `waitUntilStopped`, kept while unused;
+  `endpoint(ideWait)` resolves the two. The editor's checkbox shows the IDE value: "Use IDE settings (up to 10 s)".
+- Existing configurations follow the IDE wait now, a custom one too (unreleased, no migration).
+- Settings | Teal Apply restarts the servers only when the interpreter or tl library changed.
+- Verified here: `./gradlew test buildPlugin` passes, 226 tests, none skipped. **Not verified:** both screens and
+  an until-stopped wait in the IDE.

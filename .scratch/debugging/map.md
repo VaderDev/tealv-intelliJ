@@ -58,7 +58,8 @@ companion plugin.
 - [Retry the attach](issues/10-retry-the-attach.md) with [07](issues/07-attach-error-messages.md) (2026-12-07): a
   refused `launch` is retried for the configuration's "Wait for the host" (10 s), which supersedes 06's socket-table
   polling; failures print one plain message by kind; a host killed mid-session ends the session (emmylua_dap sends no
-  `terminated` on a read error). Not yet tried in CLion.
+  `terminated` on a read error). Not yet tried in CLion. 2026-12-09: the wait moved to Settings | Teal with a
+  per-configuration override, and may be "until stopped".
 
 ## Not yet specified
 
