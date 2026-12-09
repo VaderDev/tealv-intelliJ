@@ -133,7 +133,7 @@ Then:
 2. Start the host, so it waits on its port.
 3. Debug the Teal configuration. The host may also start after Debug: while nothing listens on the port, the configuration keeps trying for its **Wait for the host**, so a compound configuration can start both.
 
-Breakpoints in `.tl` and `.lua` files stop with frames, variables and stepping across both. A breakpoint on a line where no code runs (a blank line, `else`, a record body) moves to the line that does, or turns grey with the reason in its tooltip.
+Breakpoints in `.tl` and `.lua` files stop with frames, variables and stepping across both. Hovering a name, or a literal such as `"north"` or `399`, shows its value and type (`{string} "north"`, `{integer} 399`); a table shows its size (`{table} size = 3`). A breakpoint on a line where no code runs (a blank line, `else`, a record body) moves to the line that does, or turns grey with the reason in its tooltip.
 
 The run configuration's options:
 

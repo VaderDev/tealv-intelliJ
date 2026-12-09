@@ -156,6 +156,16 @@ After the 0.12.0 bump (on `main`, unpushed; goes in the next version's change no
   passes the whole text even for no edits, and the platform's `Document.setText` counted as a change. Now an
   unchanged result applies nothing and shows the platform's green "No lines changed" hint (3 s), which it omits
   for external formatters. Still so in LSP4IJ 0.30.3. User checked in the IDE 2026-12-08.
+- **Debugger hover over literals** (`evaluatable.tl`, `teal/evaluatableExpression`, `debug/TealVariableSupport`):
+  LSP4IJ's hover took the word under the mouse, so `"north"` evaluated the global `north` (`{nil} nil`) and the
+  `1` of `1.5` just `1`. The server now picks whole tokens: a literal as written (every string form, numbers,
+  `true`/`false`/`nil`, enum values), or the name chain up to the name; nothing over operators, keywords,
+  comments, `f().x`. Every value shows its type, `{integer} 399` too (LSP4IJ dropped it for strings,
+  numbers, booleans), in the Variables view as well; `integer` for a number printed without fraction or
+  exponent. Tables `{table} size = 3`, not emmy_core's `table(0x0x29113c0, size = 3)`. Type stays a prefix
+  on purpose: a postfix (`62: integer`) would go into the value text, so Copy Value would copy it; a contents
+  preview (`{10, 20, 30}`) would take an extra `variables` round trip per table. Server tests green on Lua 5.5, 5.1, LuaJIT; not tried in
+  the IDE. Type names (`local d: Direction`) still evaluate as globals (nil).
 
 In 0.12.0 (2026-12-08, bump committed, on `main`, unpushed):
 

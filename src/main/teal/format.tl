@@ -620,18 +620,6 @@ function format.text(text: string, path: string, indent: string): string
    return format_complete(text, path, indent) or format_pieces(text, path, indent)
 end
 
--- LSP columns count UTF-16 units: one per character, two past U+FFFF
--- (four UTF-8 bytes).
-local function utf16_length(s: string): integer
-   local n = 0
-   for i = 1, #s do
-      local b = s:byte(i)
-      if b < 0x80 or b >= 0xC0 then n = n + 1 end
-      if b >= 0xF0 then n = n + 1 end
-   end
-   return n
-end
-
 -- Edits turning `old` into `new`, which has the same lines (format.text
 -- never adds or removes one); only lines first..last (1-based) when given.
 -- One edit per changed line, spanning the changed part only, so carets and
@@ -654,8 +642,8 @@ function format.edits(old: string, new: string, first?: integer, last?: integer)
          end
          table.insert(edits, {
             range = {
-               start = { line = y - 1, character = utf16_length(a:sub(1, prefix)) },
-               ["end"] = { line = y - 1, character = utf16_length(a:sub(1, #a - suffix)) },
+               start = { line = y - 1, character = lsp.utf16_length(a:sub(1, prefix)) },
+               ["end"] = { line = y - 1, character = lsp.utf16_length(a:sub(1, #a - suffix)) },
             },
             newText = b:sub(prefix + 1, #b - suffix),
          })

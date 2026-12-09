@@ -74,7 +74,7 @@ adds its own `MessageConsumer` wrapper around LSP4IJ's:
   parse with `parse_lang` "lua"); each line gets its innermost block and statement; 08's rows applied from there,
   collisions last. `null` on lex or parse errors.
 - Plugin: `server/TealLanguageServer.kt` (the `@JsonRequest` interface, returned by the factory's
-  `getServerInterface()`), `debug/BreakpointMover.kt` (the wire rewrite, any placer), `debug/TealServerPlacer.kt`
+  `getServerInterface()`), `debug/BreakpointMover.kt` (the wire rewrite, any placer), `debug/TealDebugServer.kt`
   (document text via `FileDocumentManager`, else the file on disk; `LanguageServerManager.getLanguageServer`, which
   starts the server when none runs). `HostClient.createLauncher` wraps both directions. The mover never blocks:
   a `setBreakpoints` is held until the server answers (2 s at most) and every later message queues behind it, so

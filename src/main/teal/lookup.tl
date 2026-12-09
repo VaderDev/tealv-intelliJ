@@ -48,11 +48,21 @@ local function last_starting_at_or_before(tokens: {Token}, y: integer, x: intege
    return last_at_or_before(tokens, y, x, token_pos)
 end
 
+-- Line and column just past tk's last character; a long string or comment
+-- token may end lines below its start.
+function lookup.token_end(tk: Token): integer, integer
+   local last_newline = tk.tk:match(".*()\n")
+   if not last_newline then return tk.y, tk.x + #tk.tk end
+   local _, newlines = tk.tk:gsub("\n", "")
+   return tk.y + newlines, #tk.tk - last_newline + 1
+end
+
 -- Index of the token covering y:x, or nil.
 function lookup.token_at(tokens: {Token}, y: integer, x: integer): integer
    local i = last_starting_at_or_before(tokens, y, x)
    local tk = tokens[i]
-   if tk and tk.y == y and x < tk.x + #tk.tk and tk.kind ~= "$EOF$" then return i end
+   if not tk or tk.kind == "$EOF$" then return nil end
+   if before(y, x, lookup.token_end(tk)) then return i end
    return nil
 end
 
@@ -123,17 +133,25 @@ function lookup.by_pos(tr: TypeReport, path: string, y: integer, x: integer): in
    return line and line[x]
 end
 
--- Names of the dotted chain ending at token i (`a.b:c` -> {"a", "b", "c"}),
--- or nil if the chain starts with something other than a name (a call
--- result, an index expression, a string literal...).
-function lookup.name_chain(tokens: {Token}, i: integer): {string}
-   local names = { tokens[i].tk }
+-- Index of the first name of the dotted chain ending at token i (`a.b:c`
+-- over `c` -> the index of `a`), or nil if the chain starts with something
+-- other than a name (a call result, an index expression, a string literal...).
+function lookup.chain_start(tokens: {Token}, i: integer): integer
    while lookup.is_member_op(tokens, i - 1) do
       local prev = tokens[i - 2]
       if not prev or prev.kind ~= "identifier" then return nil end
-      table.insert(names, 1, prev.tk)
       i = i - 2
    end
+   return i
+end
+
+-- Names of the dotted chain ending at token i (`a.b:c` -> {"a", "b", "c"}),
+-- or nil where lookup.chain_start finds no first name.
+function lookup.name_chain(tokens: {Token}, i: integer): {string}
+   local first = lookup.chain_start(tokens, i)
+   if not first then return nil end
+   local names: {string} = {}
+   for k = first, i, 2 do table.insert(names, tokens[k].tk) end
    return names
 end
 

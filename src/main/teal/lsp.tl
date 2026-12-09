@@ -1,6 +1,7 @@
 -- Teal records for the LSP messages the server reads and writes. Only what
 -- the server uses is declared: fields it never reads or writes are left out.
 -- Payloads arrive untyped from `json.decode` and are cast to these once.
+-- Plus the column encoding: LSP counts UTF-16 units, tl bytes.
 
 local record lsp
    -- 0-based line, and 0-based column in UTF-16 units.
@@ -227,9 +228,46 @@ local record lsp
       lines: {integer}
    end
 
+   -- teal/evaluatableExpression, the server's own request: what a debugger
+   -- hover at `position` evaluates, given the text as the editor has it.
+   record EvaluatableExpressionParams
+      uri: string
+      text: string
+      position: Position
+   end
+
+   record EvaluatableExpression
+      range: Range
+      expression: string
+   end
+
    severity: {DiagnosticSeverity:integer}
 end
 
 lsp.severity = { error = 1, warning = 2 }
+
+-- One unit per character, two past U+FFFF (four UTF-8 bytes).
+function lsp.utf16_length(s: string): integer
+   local n = 0
+   for i = 1, #s do
+      local b = s:byte(i)
+      if b < 0x80 or b >= 0xC0 then n = n + 1 end
+      if b >= 0xF0 then n = n + 1 end
+   end
+   return n
+end
+
+-- 1-based byte column of the character `character` UTF-16 units into
+-- `line`; #line + 1 past its end.
+function lsp.byte_column(line: string, character: integer): integer
+   local units, i = 0, 1
+   while i <= #line and units < character do
+      local b = line:byte(i)
+      units = units + (b >= 0xF0 and 2 or 1)
+      i = i + 1
+      while i <= #line and line:byte(i) >= 0x80 and line:byte(i) < 0xC0 do i = i + 1 end
+   end
+   return i
+end
 
 return lsp

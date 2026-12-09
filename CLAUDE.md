@@ -9,7 +9,8 @@ to Lua. Vocabulary in `CONTEXT.md`, decisions in `docs/adr/` (read both before d
 - `src/main/teal/` - the Teal server. `server.tl` dispatches; `features.tl` (hover, definition,
   completion, highlight usages, Find Usages, rename, Go to Implementation...), `semantic.tl`,
   `diagnostics.tl`, `requires.tl` (missing-require quick fix, require targets), `format.tl`
-  (Reformat Code, indentation while typing), `breakpoints.tl` (`teal/breakpointLines` for the debugger) answer; `docs.tl`
+  (Reformat Code, indentation while typing), `breakpoints.tl` (`teal/breakpointLines` for the debugger), `evaluatable.tl` (`teal/evaluatableExpression`,
+  what a debugger hover evaluates) answer; `docs.tl`
   reads doc comments; `workspace.tl` owns `tlconfig.lua`, open documents and the `tl` env;
   `index.tl` is the project index (workspace files, their words and top-level declarations);
   `lookup.tl` queries tokens and the type report, `syntax.tl` mirrors tl's parse tree; `lsp.tl`
@@ -23,7 +24,8 @@ to Lua. Vocabulary in `CONTEXT.md`, decisions in `docs/adr/` (read both before d
   editor shows saved) and `TealSettleNotifier` (`teal/settle` once typing pauses, via `Debouncer`), plus
   `TealFormattingService` (LSP4IJ's Reformat Code, but an unchanged result leaves the document alone).
   `debug/` - the "Teal" run configuration and LSP4IJ debug adapter (emmylua_dap), plus
-  `BreakpointMover` asking the server where breakpoints go; `download/` - pinned, hash-checked
+  `BreakpointMover` asking the server where breakpoints go and `TealVariableSupport` asking what a hover
+  evaluates (both through `TealDebugServer`); `download/` - pinned, hash-checked
   tool downloads into the IDE system folder.
 - `src/main/resources/teal-textmate-bundle/` - vendored vscode-teal grammar, edited in place.
   Every edit gets a row in `CHANGES-vscode-teal.md`.

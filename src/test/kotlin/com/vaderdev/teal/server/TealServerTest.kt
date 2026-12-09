@@ -437,6 +437,59 @@ class TealServerTest {
         assertTrue(breakpointLines("broken.tl", "local x = = 1\n", listOf(1)).isJsonNull)
     }
 
+    // --- teal/evaluatableExpression -----------------------------------------------
+
+    @Test
+    fun `a debugger hover over a literal evaluates the whole literal as written`() {
+        start()
+        val text = """
+            local s = "he llo" .. 'x' .. [[long]] .. [==[two
+            lines]==]
+            local n = 399 + 1.5e-3 + 0x1F
+            local b = true or false or nil
+        """.trimIndent()
+        val hovers = listOf(0 to 14, 0 to 23, 0 to 32, 0 to 43, 1 to 2, 2 to 11, 2 to 19, 2 to 27, 3 to 11, 3 to 20, 3 to 28)
+        assertEquals(
+            listOf(
+                "\"he llo\" 0:10-0:18", "'x' 0:22-0:25", "[[long]] 0:29-0:37", "[==[two\nlines]==] 0:41-1:9",
+                "[==[two\nlines]==] 0:41-1:9", "399 2:10-2:13", "1.5e-3 2:16-2:22", "0x1F 2:25-2:29",
+                "true 3:10-3:14", "false 3:18-3:23", "nil 3:27-3:30",
+            ),
+            hovers.map { (line, character) -> evaluatable("cart.tl", text, line, character) },
+        )
+    }
+
+    @Test
+    fun `a debugger hover over an enum value evaluates the string, where declared and where used`() {
+        start()
+        val text = "local enum Direction\n   \"north\"\n   \"south\"\nend\nlocal d: Direction = \"south\"\n"
+        assertEquals("\"north\" 1:3-1:10", evaluatable("compass.tl", text, 1, 5))
+        assertEquals("\"south\" 4:21-4:28", evaluatable("compass.tl", text, 4, 24))
+    }
+
+    @Test
+    fun `a debugger hover over a name evaluates the chain up to it, and nothing over what is no expression`() {
+        start()
+        val text = "cart.items:add(1) -- items left\nf().x = cart . total\n"
+        val hovers = listOf(0 to 1, 0 to 6, 0 to 12, 1 to 4, 1 to 16, 0 to 14, 0 to 24, 1 to 6, 1 to 12, 1 to 25)
+        assertEquals(
+            listOf(
+                "cart 0:0-0:4", "cart.items 0:0-0:10", "cart.items:add 0:0-0:14", "null", "cart.total 1:8-1:20",
+                "null", "null", "null", "null", "null",
+            ),
+            hovers.map { (line, character) -> evaluatable("cart.tl", text, line, character) },
+        )
+    }
+
+    @Test
+    fun `debugger hover columns are UTF-16 units, in a lua file that is no open document`() {
+        start()
+        // "é" is two UTF-8 bytes and one UTF-16 unit, the emoji four bytes and two units
+        val text = "local s = \"h\u00e9 \ud83d\ude00\" .. x\n"
+        assertEquals("\"h\u00e9 \ud83d\ude00\" 0:10-0:17", evaluatable("pricing.lua", text, 0, 12))
+        assertEquals("x 0:21-0:22", evaluatable("pricing.lua", text, 0, 21))
+    }
+
     // --- formatting ----------------------------------------------------------------
 
     @Test
@@ -2262,6 +2315,20 @@ class TealServerTest {
         ))
         assertTrue(!response.has("error"), "unexpected error: $response; stderr:\n$stderr")
         return response.get("result")
+    }
+
+    /** The expression as "text startLine:startCharacter-endLine:endCharacter", or "null". */
+    private fun evaluatable(name: String, text: String, line: Int, character: Int): String {
+        val response = request("teal/evaluatableExpression", mapOf(
+            "uri" to fileUri(File(projectRoot, name)), "text" to text,
+            "position" to mapOf("line" to line, "character" to character),
+        ))
+        assertTrue(!response.has("error"), "unexpected error: $response; stderr:\n$stderr")
+        val result = response.get("result")
+        if (result.isJsonNull) return "null"
+        val range = result.asJsonObject.getAsJsonObject("range")
+        fun at(end: String) = range.getAsJsonObject(end).let { "${it.get("line").asInt}:${it.get("character").asInt}" }
+        return "${result.asJsonObject.get("expression").asString} ${at("start")}-${at("end")}"
     }
 
     /** [range] as start line, start character, end line, end character. */

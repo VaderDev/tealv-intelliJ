@@ -1,5 +1,7 @@
 package com.vaderdev.teal.server
 
+import org.eclipse.lsp4j.Position
+import org.eclipse.lsp4j.Range
 import org.eclipse.lsp4j.jsonrpc.services.JsonNotification
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest
 import org.eclipse.lsp4j.services.LanguageServer
@@ -12,6 +14,10 @@ interface TealLanguageServer : LanguageServer {
     @JsonRequest("teal/breakpointLines")
     fun breakpointLines(params: BreakpointLinesParams): CompletableFuture<List<@JvmSuppressWildcards BreakpointTarget>?>
 
+    /** What a debugger hover at the position evaluates; null where nothing there is worth evaluating. */
+    @JsonRequest("teal/evaluatableExpression")
+    fun evaluatableExpression(params: EvaluatableExpressionParams): CompletableFuture<EvaluatableExpression?>
+
     /** Brings the files requiring an open module up to its editor text; see [TealSettleNotifier]. */
     @JsonNotification("teal/settle")
     fun settle()
@@ -22,3 +28,9 @@ data class BreakpointLinesParams(val uri: String, val text: String, val lines: L
 
 /** Where one breakpoint stops: [line] (maybe the requested one), or [message] saying why it can't stop anywhere. */
 data class BreakpointTarget(val line: Int? = null, val message: String? = null)
+
+/** [text] as the editor has it, unsaved edits included. */
+data class EvaluatableExpressionParams(val uri: String, val text: String, val position: Position)
+
+/** [expression] as written at [range]: a whole literal, quotes included, or a name chain (`cart.items`). */
+data class EvaluatableExpression(val range: Range, val expression: String)

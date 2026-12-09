@@ -52,6 +52,12 @@ class TealDebugAdapterDescriptor(
     private val endpoint: HostEndpoint =
         (options as? TealDebugOptions)?.endpoint() ?: HostEndpoint(sourceRoot = environment.project.basePath)
 
+    private val server = TealDebugServer(environment.project)
+
+    init {
+        setVariableSupport(TealVariableSupport(server))
+    }
+
     override fun startServer(): ProcessHandler {
         endpoint.problem()?.let { throw ExecutionException(it) }
         val adapter = EmmyLuaDap.required()
@@ -83,7 +89,7 @@ class TealDebugAdapterDescriptor(
         parentClient: DAPClient?,
     ): DAPClient = HostClient(
         debugProcess, dapParameters, isDebug, debugMode, serverTrace, parentClient, endpoint,
-        BreakpointMover(TealServerPlacer(environment.project)),
+        BreakpointMover(server),
     )
 
     /**

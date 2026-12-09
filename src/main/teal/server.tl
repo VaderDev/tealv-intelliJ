@@ -36,6 +36,7 @@ local rpc = require("rpc")
 local uri = require("uri")
 local breakpoints = require("breakpoints")
 local diagnostics = require("diagnostics")
+local evaluatable = require("evaluatable")
 local features = require("features")
 local format = require("format")
 local semantic = require("semantic")
@@ -285,6 +286,15 @@ requests["teal/breakpointLines"] = function(params: any): any
    local targets = breakpoints.place(p.text, path, p.lines, workspace.env)
    if not targets then return json.null end
    return #targets > 0 and targets or json.array()
+end
+
+-- Text with the request too, as for breakpoints. Null where nothing under the
+-- position is worth evaluating; the hover then shows nothing.
+requests["teal/evaluatableExpression"] = function(params: any): any
+   local p = params as lsp.EvaluatableExpressionParams
+   if type(p.uri) ~= "string" or type(p.text) ~= "string" or type(p.position) ~= "table" then return json.null end
+   local path = uri.to_path(p.uri) or p.uri
+   return evaluatable.at(p.text, path, p.position) or json.null
 end
 
 -- Files change on disk without a didSave: a rename writes the closed files it

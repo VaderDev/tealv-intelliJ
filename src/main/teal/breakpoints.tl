@@ -14,6 +14,7 @@
 -- as a value -> `local Cart = {}`), which takes a type check to know.
 
 local tl = require("tl")
+local lookup = require("lookup")
 local syntax = require("syntax")
 
 local record breakpoints
@@ -90,11 +91,6 @@ local record Model
    emitted: {integer:{integer:boolean}}
 end
 
-local function token_last_line(tk: tl.Token): integer
-   local _, newlines = tk.tk:gsub("\n", "")
-   return tk.y + newlines
-end
-
 -- A block found inside a statement, built once the statement claimed its
 -- lines so the body's lines go to the body.
 local record Nested
@@ -143,7 +139,7 @@ local function build_block(m: Model, node: Node, is_function: boolean, lo: integ
       local last = (starts[k + 1] or terminator) - 1
       local s: Stmt = {
          block = b, index = k, runs = {}, blocks = {},
-         first = m.tokens[starts[k]].y, last = token_last_line(m.tokens[last]),
+         first = m.tokens[starts[k]].y, last = (lookup.token_end(m.tokens[last])),
          is_type = TYPE_DECLARATIONS[child.kind],
       }
       b.stmts[k] = s
@@ -160,7 +156,7 @@ local function build_block(m: Model, node: Node, is_function: boolean, lo: integ
          collect(s, child, false, nested)
          for _, n in ipairs(nested) do
             local start = m.at[n.node.y][n.node.x]
-            local opener = start > 1 and token_last_line(m.tokens[start - 1]) or n.node.y
+            local opener = start > 1 and (lookup.token_end(m.tokens[start - 1])) or n.node.y
             local inner = build_block(m, n.node, n.is_function, opener + 1, n.node.yend - 1)
             inner.opener = opener
             table.insert(s.blocks, inner)

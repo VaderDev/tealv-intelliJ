@@ -85,6 +85,16 @@ does. The first time, the plugin fetches the debug adapter by itself. No EmmyLua
   root, which must then be the folder the host's `package.path` entries are relative to.
 - **LSP4IJ API surface: 0.21.0's** (the pinned version), which 0.30.2 keeps; avoid what 0.30.0 deprecated. The DAP API
   is `@ApiStatus.Experimental`: expect churn.
+- **Hover asks the Teal server what to evaluate** (`teal/evaluatableExpression`, through `TealVariableSupport`, the
+  descriptor's `DebugAdapterVariableSupport`). LSP4IJ's own pick is the word under the mouse: `"north"` evaluated the
+  global `north` (`{nil} nil`), `1.5` over its `1` just `1`. The server answers from tokens: a whole literal as
+  written, or the name chain up to the name; nothing over operators, keywords, comments. Type names
+  (`local d: Direction`) still evaluate as globals.
+- **Values show their type in the platform's `{type}` slot**, for every type: `{integer} 62`, `{number} 432.0`,
+  `{table} size = 3`. `integer` for a number printed without fraction or exponent. A postfix (`62: integer`) or any
+  other form would go into the value text, so Copy Value and inline values would carry it; rejected. A table shows
+  its size, not emmy_core's `table(0x0x29113c0, size = 3)` (address doubled by the C++ runtime's own "0x"); a
+  contents preview (`{10, 20, 30}`) would take an extra `variables` round trip per table on every stop, not done.
 - **Out of scope (later, maybe):** launching a plain `lua` program with an emmy_core the plugin provides ("Teal-only
   debugging", the earlier design, see the map; next after this spec); precompiled `.lua` output mapped back to
   `.tl` (`emmy.fixPath`); the reverse direction (adapter listens, host `tcpConnect`s); a setting pointing at an own
