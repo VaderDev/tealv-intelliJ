@@ -60,14 +60,6 @@ class TealVariableSupport(
         return Typed(shown, type)
     }
 
-    // emmy_core's "table(0x0x29113c0, size = 3)": the address is noise (doubled "0x" where the C++ runtime prints
-    // its own), the size is what tells tables apart at a glance
-    override fun formatValue(variable: Variable): String {
-        val value = super.formatValue(variable)
-        if (variable.type != "table") return value
-        return TABLE_VALUE.matchEntire(value)?.let { "size = ${it.groupValues[1]}" } ?: value
-    }
-
     /**
      * Lua's type name, but `integer` for a number printed without fraction or exponent, as Teal names it: on Lua
      * 5.3+ that is math.type's integer (a float prints "432.0"); on 5.1 and LuaJIT, where all numbers are floats,
@@ -95,8 +87,5 @@ class TealVariableSupport(
         val LOG = Logger.getInstance(TealVariableSupport::class.java)
 
         val INTEGER_VALUE = Regex("-?\\d+")
-
-        // MSVC prints a pointer without "0x", so Windows hosts send it once
-        val TABLE_VALUE = Regex("table\\(0x(?:0x)?\\p{XDigit}+, size = (\\d+)\\)")
     }
 }

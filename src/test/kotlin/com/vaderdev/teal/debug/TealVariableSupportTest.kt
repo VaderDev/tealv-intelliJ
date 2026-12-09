@@ -36,11 +36,11 @@ class TealVariableSupportTest {
     }
 
     @Test
-    fun `a table shows its size, not emmy_core's address`() {
-        // Linux and macOS print the pointer with its own "0x", MSVC without
-        val answers = listOf("table(0x0x29113c0, size = 3)", "table(0x000001A2B3C4D5E0, size = 0)", "table: 0x5f2a")
+    fun `a table keeps emmy_core's address and size`() {
+        // The address tells two tables of equal size apart; Linux and macOS hosts double the "0x", MSVC's don't
+        val answers = listOf("table(0x0x29113c0, size = 3)", "table(0x000001A2B3C4D5E0, size = 0)")
         assertEquals(
-            listOf("{table} value:size = 3", "{table} value:size = 0", "{table} value:table: 0x5f2a"),
+            listOf("{table} value:table(0x0x29113c0, size = 3)", "{table} value:table(0x000001A2B3C4D5E0, size = 0)"),
             answers.map { value -> shown(Variable().also { it.value = value; it.type = "table" }) },
         )
     }

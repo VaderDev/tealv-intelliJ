@@ -93,9 +93,10 @@ does. The first time, the plugin fetches the debug adapter by itself. No EmmyLua
   written, or the name chain up to the name; nothing over operators, keywords, comments. Type names
   (`local d: Direction`) still evaluate as globals.
 - **Values show their type in the platform's `{type}` slot**, for every type: `{integer} 62`, `{number} 432.0`,
-  `{table} size = 3`. `integer` for a number printed without fraction or exponent. A postfix (`62: integer`) or any
-  other form would go into the value text, so Copy Value and inline values would carry it; rejected. A table shows
-  its size, not emmy_core's `table(0x0x29113c0, size = 3)` (address doubled by the C++ runtime's own "0x"); a
+  `{table} table(0x0x29113c0, size = 3)`. `integer` for a number printed without fraction or exponent. A postfix (`62: integer`) or any
+  other form would go into the value text, so Copy Value and inline values would carry it; rejected. A table keeps
+  emmy_core's text, address and all (user, 2026-12-09: the address tells tables apart); its doubled "0x" comes
+  from the C++ runtime printing its own. A
   contents preview (`{10, 20, 30}`) would take an extra `variables` round trip per table on every stop, not done.
 - **Out of scope (later, maybe):** launching a plain `lua` program with an emmy_core the plugin provides ("Teal-only
   debugging", the earlier design, see the map; next after this spec); precompiled `.lua` output mapped back to
