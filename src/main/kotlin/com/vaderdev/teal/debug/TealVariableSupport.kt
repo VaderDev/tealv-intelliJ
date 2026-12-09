@@ -80,7 +80,7 @@ class TealVariableSupport(
 
         override fun isShowName(): Boolean = shown.isShowName
 
-        override fun isAsync(): Boolean = shown.isAsync
+        // isAsync() stays undelegated: platform-internal API, and LSP4IJ's presentations are all synchronous
     }
 
     private companion object {

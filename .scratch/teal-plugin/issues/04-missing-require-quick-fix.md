@@ -38,4 +38,4 @@ Motivating case: picolo-rpg's `src/engine/run.tl` uses `Player` (a `global recor
 - All automated acceptance cases pass against teal-language-server 0.2.1, including the diagnostic clearing after the edit.
 - Still to do: the manual check in picolo-rpg (spec acceptance criterion 7).
 
-**2026-12-07: status caught up (resolved).** Shipped in 0.3.0; moved into the Teal server with 09 and still covered by `TealServerTest` (re-run 2026-12-07, green). Module names follow `tlconfig.lua`'s `include_dir`/`source_dir` since 0.9.0. Only `unknown type X` gets the fix; `unknown variable: X` (a global record used as a value, `Player.new()`) and `global function` declarations don't, see `.scratch/TODO.md` Known gaps.
+**2026-12-07: status caught up (resolved).** Shipped in 0.3.0; moved into the Teal server with 09 and still covered by `TealServerTest` (re-run 2026-12-07, green). Module names follow `tlconfig.lua`'s `include_dir`/`source_dir` since 0.12.0. Only `unknown type X` gets the fix; `unknown variable: X` (a global record used as a value, `Player.new()`) and `global function` declarations don't, see `.scratch/TODO.md` Known gaps.

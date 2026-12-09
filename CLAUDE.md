@@ -51,11 +51,24 @@ to Lua. Vocabulary in `CONTEXT.md`, decisions in `docs/adr/` (read both before d
 - Target is Lua 5.1 codegen with no compat shim: the server must run on Lua 5.1 to 5.5 and
   LuaJIT, with no native modules.
 
+## Platform API: no `@ApiStatus.Internal`, no deprecated
+
+Marketplace's verifier flags an upload using either; it failed twice already (`LangBundle`, then
+`XValuePresentation.isAsync()` forwarded by a delegating wrapper). Neither compiler nor tests catch it.
+
+- Overriding counts as using. A wrapper or subclass forwards only members that are public API.
+- Check before touching an unfamiliar platform member. On the jar (`ideaIC-<ver>/lib/*.jar` in the Gradle
+  cache's `transforms/`): `javap -v -cp <jar> <class> | grep -E '^  (public|protected)|ApiStatus\$'`;
+  an `ApiStatus$Internal` line marks the member just above it.
+- `@ApiStatus.Experimental` only where nothing else exists (LSP4IJ's DAP API, on purpose).
+
 ## Releases
 
 Version bump commit ("Bump version to X.Y.Z"): `pluginVersion` in `gradle.properties` plus a
-user-facing line at the top of `changeNotes` in `build.gradle.kts`. When the feature set
-changes, also the feature list in `README.md` and the `<description>` in `plugin.xml`.
+`<b>X.Y.Z</b>` entry at the top of `changeNotes` in `build.gradle.kts`: terse `<li>` items, user-facing,
+no explanations. Notes list published versions only (from 0.12.0, the first); a version never
+uploaded folds into the next one that is. When the feature set changes, also the feature list in
+`README.md` and the `<description>` in `plugin.xml`.
 
 ## Agent skills
 

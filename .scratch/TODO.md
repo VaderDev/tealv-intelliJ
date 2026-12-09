@@ -2,85 +2,62 @@
 
 Where the work stands and what comes next. Updated at the end of every session turn; read this first.
 
-Last updated: 2026-12-09 (debugger hover over literals; the attach wait moved to Settings | Teal with a
-per-configuration override and "until stopped". `main` unpushed).
-Earlier, 2026-12-08: document symbols, workspace symbols, rename conflict check; bumped to 0.12.0; Reformat Code
-no longer marks an unchanged file modified; Plugin Verifier fixes, now 2025.1+.
+Last updated: 2026-12-09 (0.12.0 published on Marketplace, built from `36d7225`; HEAD is 0.12.1, change notes
+rewritten from the fork on. `main` unpushed).
+Earlier, 2026-12-09: debugger hover over literals; the attach wait moved to Settings | Teal with a per-configuration
+override and "until stopped"; 2026-12-08: document and workspace symbols, rename conflict check.
 
 ## Next step
 
-**Release 0.12.0** (user): first Marketplace upload as a new plugin, id `com.vaderdev.teal`.
+**Release 0.12.1** (user): HEAD. Debugger hover over literals, value types, the attach wait in Settings | Teal.
 
-1. Block closing tried in the IDE (user, 2026-12-07): works; so does Enter in `add[`. Still to try: the Enter
-   refinements and attach retry below.
+1. Try in CLion: a table shows emmy_core's `table(0x0x29113c0, size = 3)` on hover and in the Variables view.
 2. Push `main`.
 3. `./gradlew buildPlugin` on Windows (has the settings-search index), upload
-   `build/distributions/tealv-intellij-0.12.0.zip` at plugins.jetbrains.com (Upload plugin; later versions can go
-   through `publishPlugin` with a token). The first upload's verifier report flagged an internal API (LangBundle)
-   and deprecated calls: fixed, so 0.12.0 needs rebuilding and uploading again; since-build is now 251 (2025.1,
-   user 2026-12-08: no 2024 support needed). The experimental `DebugAdapterDescriptorFactory` warnings stay on
-   purpose: LSP4IJ's DAP API has no other entry point.
+   `build/distributions/tealv-intellij-0.12.1.zip` as an update of `com.vaderdev.teal` at plugins.jetbrains.com (or
+   `publishPlugin` with a token). The experimental `DebugAdapterDescriptorFactory` warnings stay on purpose: LSP4IJ's
+   DAP API has no other entry point.
 
-Not yet tried in the IDE: `local x = {|}` + Enter -> caret on an indented empty line, `}` below at the opener's level,
-nothing splits in `-- {|}`; `cart:add("cheese",|)`, `cart:add(|)`, `cart[|]` + Enter -> caret at +2 with the closer
-right after it; `---|` + Enter -> `--- |`. Reformat Code on `foo [ 2 ]` and `.scratch/formatting/sample.tl`
-(untracked; the new spacing rules; the IDE had an old build when last tried), and the debugger's attach retry (item 2 below).
+0.12.0 was approved and published (user, 2026-12-09), built from `36d7225`: the first published version, so the
+change notes start there and cover everything since the fork. Tried in the IDE (user, 2026-12-09): literal hover, attach retry and its error messages, the
+Enter refinements, rename refusing a conflicting name; earlier Structure view, breadcrumbs, Go to Symbol, block
+closing, Reformat Code leaving an unchanged file alone.
 
-What to try (`.scratch/formatting/spec.md`, "Indentation while typing"):
-- Enter after `function f()`, `if a then`, `local t = {`, `foo(a,` (+2, hanging), `local s = a ..` (+2), inside a
-  record; Enter in the middle of a call's arguments.
-- Typing `end`, `else`, `until`, `}` on a line of their own dedents at the last letter; `en`, `endpoint` don't stay
-  dedented after Enter.
-- Typing doesn't lag (each `d`/`e`/`l` is a synchronous request; checks now wait for the next message, ADR 0001
-  ninth amendment); diagnostics still appear promptly after typing stops.
-- Caret lands after the new indent, also when Enter splits a line. Unverified: what LSP4IJ does when the server
-  doesn't answer within 500 ms (should keep the TextMate indent).
-
-Release checks done for 0.10.0 (user, 2026-12-07): ticket 06 rename, Lua discovery, `./gradlew runClion`,
-`./gradlew test` on Windows.
-
-**Try in the IDE, the 2026-12-08 work** (user, 2026-12-08: Structure view and breadcrumbs, Go to Symbol and rename
-work; the quick fix below still to try, with the declaring file closed and the server restarted: see the globals leak
-under Then):
-- Structure view (Alt+7), breadcrumbs, File Structure (Ctrl+F12) on a `.tl` file with a record holding an enum, a
-  nested record, fields and method fields; method bodies (`function Player:update()`) beside the record; a local
-  function inside a function; caret moves keep breadcrumbs in step; an edit updates the tree.
-- Go to Symbol (Ctrl+Alt+Shift+N) / Search Everywhere: a field, a method, a nested type of a closed file, a symbol
-  of an open file with unsaved edits; the first query after startup takes ~0.3 s here (every file's outline).
-- Rename (Shift+F6) to a conflicting name shows the refusal (shadowed, capturing, an existing field or local); how
-  LSP4IJ 0.21 shows a long message is unknown. A free name still renames, also across files.
-- Alt+Enter on `unknown type X` for a global record declared inside `do ... end` offers its module.
+Not yet tried in the IDE:
+- The 2026-12-09 settings: the Debugger group in Settings | Teal, "Use IDE settings (up to 10 s)" in the
+  configuration and its override, Until stopped on both (console "(until stopped)", Stop ends it).
+- Reformat Code on `foo [ 2 ]` and `.scratch/formatting/sample.tl` (untracked; the new spacing rules).
+- Alt+Enter on `unknown type X` for a global record declared inside `do ... end` offers its module (with the
+  declaring file closed and the server restarted: see the globals leak under Then).
+- Indentation while typing (`.scratch/formatting/spec.md`): Enter after `foo(a,` (+2, hanging), `local s = a ..`
+  (+2), inside a record; typed `end`/`else`/`until`/`}` dedent at the last letter, `en`/`endpoint` don't stay
+  dedented; typing doesn't lag; what LSP4IJ does when the server doesn't answer within 500 ms (should keep the
+  TextMate indent).
 
 ## Then
 
 Ranked 2026-12-07 (base functionality over extras, user 2026-12-06):
 
-2. **Try the attach retry and the attach messages in CLion** (user; `.scratch/debugging/issues/10-retry-the-attach.md`
-   and `07-attach-error-messages.md`, Verify): Debug before the host starts (attaches, "Attached after ..."), Stop
-   while waiting, host not running (one red line), wrong port, host killed at a breakpoint (session ends), a compound
-   of `hello --debug` and "Teal" with a wait covering the build. Also the 2026-12-09 settings: the Debugger group in
-   Settings | Teal, "Use IDE settings (up to 10 s)" in the configuration and its override, Until stopped on both
-   (console "(until stopped)", Stop ends it).
-3. **Try the project index in the IDE** (`.scratch/project-index/`, on `main`): move a
+1. **Try the project index in the IDE** (`.scratch/project-index/`, on `main`): move a
    folder holding a module (Refactor | Move, and outside the IDE), then Alt+Enter on `unknown type X` offers
    the new module name; Find Usages still reaches closed files. Unverified: that LSP4IJ forwards folder
    events through the `**/*` create/delete watcher (read from its bytecode only), Windows.
-4. **Globals leak between open files** (found 2026-12-08, user: later): the main env is shared, so a global an
+2. **Globals leak between open files** (found 2026-12-08, user: later): the main env is shared, so a global an
    open file declares (`global record Point` in `src/shapes.tl`) is visible to every other open file without a
    `require`, and stays after the file closes until the env rebuilds. `main.tl` using `Point` shows no
    `unknown type Point` (the quick fix has nothing to fix), while `tl check main.tl` reports it. Fix: before a
    check, hide the globals of open files the checked one doesn't require (directly or not), as the scan already
    keeps unrequired files out; drop a file's globals on close (`forget_globals`). Test: open both, then main.tl
    alone; close shapes.tl. Workaround meanwhile: close the declaring file and restart the server.
-5. **Missing-require quick fix, extended** (offered 2026-12-07): today only `unknown type X` gets it.
+3. **Missing-require quick fix, extended** (offered 2026-12-07): today only `unknown type X` gets it.
    Also `unknown variable: Player` (a global record used as a value, `Player.new()`), `global function` and
    global variables (the scan finds only `global record|enum|interface|type`), qualified `unknown type shop.Player`.
-6. **Folding and selection ranges** (`foldingRange`, `selectionRange`): `function`/`if`/`record` ... `end`
+4. **Folding and selection ranges** (`foldingRange`, `selectionRange`): `function`/`if`/`record` ... `end`
    folding, Ctrl+W extend selection. Check first what IntelliJ's TextMate support already folds.
-7. **Inlay hints** (`textDocument/inlayHint`): inferred types on `local x = ...`, loop variables, lambda
+5. **Inlay hints** (`textDocument/inlayHint`): inferred types on `local x = ...`, loop variables, lambda
    parameters; the type report has them.
-8. **CI**: GitHub Actions on Linux, Windows, macOS with Lua 5.1, 5.4, LuaJIT (`./gradlew test buildPlugin`),
-    so Windows and macOS behavior stops depending on manual runs. Remote: `VaderDev/tealv-intelliJ`.
+6. **CI**: GitHub Actions on Linux, Windows, macOS with Lua 5.1, 5.4, LuaJIT (`./gradlew test buildPlugin`),
+   so Windows and macOS behavior stops depending on manual runs. Remote: `VaderDev/tealv-intelliJ`.
 
 After those, roughly in order:
 
@@ -154,7 +131,7 @@ After those, roughly in order:
 
 ## Done
 
-After the 0.12.0 bump (on `main`, unpushed; goes in the next version's change notes):
+In 0.12.1 (HEAD, on `main`, unpushed):
 
 - **Attach wait in the IDE settings** (debugging ticket 10, comment 2026-12-09): Settings | Languages & Frameworks |
   Teal has a Debugger group with "Wait for the host" (seconds, or Until stopped); a "Teal" configuration ticks "Use
@@ -162,22 +139,25 @@ After the 0.12.0 bump (on `main`, unpushed; goes in the next version's change no
   the IDE wait now. Apply on Settings | Teal restarts the servers only when the interpreter or tl library changed.
   226 tests green; not tried in the IDE.
 
-- **Unchanged file stays unmodified on Reformat Code** (`TealFormattingService`, ahead of LSP4IJ's): LSP4IJ
-  passes the whole text even for no edits, and the platform's `Document.setText` counted as a change. Now an
-  unchanged result applies nothing and shows the platform's green "No lines changed" hint (3 s), which it omits
-  for external formatters. Still so in LSP4IJ 0.30.3. User checked in the IDE 2026-12-08.
 - **Debugger hover over literals** (`evaluatable.tl`, `teal/evaluatableExpression`, `debug/TealVariableSupport`):
   LSP4IJ's hover took the word under the mouse, so `"north"` evaluated the global `north` (`{nil} nil`) and the
   `1` of `1.5` just `1`. The server now picks whole tokens: a literal as written (every string form, numbers,
   `true`/`false`/`nil`, enum values), or the name chain up to the name; nothing over operators, keywords,
   comments, `f().x`. Every value shows its type, `{integer} 399` too (LSP4IJ dropped it for strings,
   numbers, booleans), in the Variables view as well; `integer` for a number printed without fraction or
-  exponent. Tables `{table} size = 3`, not emmy_core's `table(0x0x29113c0, size = 3)`. Type stays a prefix
+  exponent. Tables keep emmy_core's text, address and all (user, 2026-12-09: the address tells tables apart;
+  briefly cut to `size = 3`, never released). Type stays a prefix
   on purpose: a postfix (`62: integer`) would go into the value text, so Copy Value would copy it; a contents
   preview (`{10, 20, 30}`) would take an extra `variables` round trip per table. Server tests green on Lua 5.5, 5.1, LuaJIT; not tried in
   the IDE. Type names (`local d: Direction`) still evaluate as globals (nil).
 
-In 0.12.0 (2026-12-08, bump committed, on `main`, unpushed):
+In 0.12.0 (published 2026-12-09, built from `36d7225`; everything since the fork):
+
+- **Unchanged file stays unmodified on Reformat Code** (`TealFormattingService`, ahead of LSP4IJ's): LSP4IJ
+  passes the whole text even for no edits, and the platform's `Document.setText` counted as a change. Now an
+  unchanged result applies nothing and shows the platform's green "No lines changed" hint (3 s), which it omits
+  for external formatters. Still so in LSP4IJ 0.30.3. User checked in the IDE 2026-12-08.
+- **Plugin Verifier fixes**: no internal LangBundle, no deprecated `ReadAction.compute`; since-build 251 (2025.1).
 
 - **Document symbols** (`.scratch/symbols/` ticket 01): `outline.tl`, a file's declarations as a tree; `symbols.tl`
   answers `textDocument/documentSymbol`. The project index caches the outline (`Index:outline`, was top-level
@@ -187,10 +167,6 @@ In 0.12.0 (2026-12-08, bump committed, on `main`, unpushed):
 - **Rename conflict check** (`.scratch/navigation/issues/07-rename-conflict-check.md`): the edited texts are
   re-checked in a fork of the env (`Workspace:recheck`); refused when a name would resolve elsewhere or tl reports
   something new (a `redeclaration` too, so adding shadowing alone is refused).
-- Server tests green on Lua 5.5, 5.1, LuaJIT (128 `TealServerTest`); not tried in the IDE.
-
-In 0.10.0 too, committed after the bump (on `main`, unpushed):
-
 - **Project index** (`index.tl`, ADR 0001 tenth amendment, `.scratch/project-index/`): workspace files with each
   file's words and top-level declarations, built on first use (this repo: ~90 ms), kept current by document
   edits and watched changes; a third watcher (`**/*`, create/delete) carries folder moves. The quick fix and the
@@ -223,9 +199,6 @@ In 0.10.0 too, committed after the bump (on `main`, unpushed):
   amendment). Server tests green on Lua 5.5, 5.1, LuaJIT. Doc comments ticket 05 (skeleton on Enter after `---`)
   can now use the same handler: LSP4IJ puts the caret at the end of an edit that covers it, so the skeleton's caret
   placement needs no completion snippet.
-
-In 0.10.0 (bump committed, not yet uploaded):
-
 - **Debugging** `.tl` and `.lua` in embedding hosts, attach mode (`.scratch/debugging/`, ADR 0001 fifth
   amendment): tickets 03 (`download/ToolCache`), 04 (`debug/`: emmylua_dap adapter, installer, "Teal" run
   configuration), 05 (README Debugging section), 09 (breakpoints on lines that never run move, per
@@ -246,17 +219,11 @@ In 0.10.0 (bump committed, not yet uploaded):
 - Simplification pass: `syntax.parse` parses a copy of the tokens (tl's parser inserts tokens); `.lua` parses as
   Lua everywhere; `PluginResources`, `TealLuaRuntime` via `CapturingProcessHandler`, `HostEndpoint.problem()`.
 - `./gradlew runClion`.
-
-Bumped to 0.9.1 (never uploaded; contents are part of 0.10.0):
-
 - Type names: declaration is Class name, every other use Class reference (enum, type alias too;
   interfaces keep Interface name for both, the platform has no reference key for them).
 - Built-in types and the standard library get own keys (`TealColors`, Color Scheme | Teal page) falling back to
   Predefined symbol; shipped colors in `resources/colorSchemes/`. Unverified in the IDE: that Dark/Light
   inherit them. `stdlib.d.tl`/`prelude.d.tl` types count as built-in; `require` is a `keyword` token.
-
-Released in 0.9.0 (on `main`, 2026-12-06), all tests green on Linux and Windows:
-
 - Lua discovery works on Windows (`lua.exe`, `lua54.exe`...), Settings | Languages & Frameworks | Teal
   (interpreter, tl library: Auto / Bundled / file), failures say what was searched.
 - No LuaRocks anywhere: tl 0.24.8 vendored in `third_party/tl/`, build via `scripts/teal-build.lua`,
